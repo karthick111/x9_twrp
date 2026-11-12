@@ -1,0 +1,96 @@
+# LineageOS 17.1 (Android 10) Build & Porting Tree for X9 (eros-p1)
+
+This tree contains the complete device, vendor, and kernel definitions for building LineageOS 17.1 (Android 10, API 29) for the **X9 Android TV Box** (Allwinner H616 / `sun50iw9p1` / `eros-p1`).
+
+---
+
+## Directory Structure
+
+```
+lineage_build_tree/
+├── device/allwinner/eros-p1/
+│   ├── AndroidProducts.mk          # Product choices (lineage_eros_p1-userdebug)
+│   ├── BoardConfig.mk              # Partition sizes, kernel offsets, Mali GPU, AVB flags
+│   ├── device.mk                   # Copy files, TV packages, properties
+│   ├── lineage_eros_p1.mk          # LineageOS product definition
+│   ├── configs/                    # Audio policy, media codecs, media profiles
+│   ├── dtb/                        # Flattened Device Tree Blob (fdt.dtb)
+│   ├── keylayout/                  # IR Remote controller mappings
+│   ├── overlay/                    # Android framework TV overlays
+│   └── rootdir/etc/                # fstab.sun50iw9p1 and init rc hardware services
+│
+├── vendor/allwinner/eros-p1/
+│   ├── Android.mk
+│   ├── BoardConfigVendor.mk
+│   ├── eros_p1-vendor.mk           # Copies proprietary vendor files into target
+│   └── proprietary/vendor/         # Complete 275MB vendor binaries, HALs, FW, and .ko drivers
+│
+├── kernel/allwinner/sun50iw9p1/
+│   ├── Image                       # Prebuilt 4.9.170 64-bit kernel
+│   └── kernel_config               # Full Linux kernel .config
+│
+├── manifests/
+│   └── x9.xml                      # Local manifest for repo sync
+│
+├── build.sh                        # One-click build script
+└── README.md
+```
+
+---
+
+## Method A: Building LineageOS 17.1 From Source
+
+### 1. Requirements
+- Ubuntu 20.04 / 22.04 LTS (or Docker / WSL2)
+- At least 250 GB free disk space and 16 GB RAM
+- Repo tool, Python 3, OpenJDK 8 / 9, build-essential
+
+### 2. Initialize the LineageOS 17.1 Tree
+```bash
+mkdir -p ~/lineage-17.1 && cd ~/lineage-17.1
+repo init -u https://github.com/LineageOS/android.git -b lineage-17.1 --git-lfs
+```
+
+### 3. Copy Local Manifest & Device Trees
+Copy this entire `lineage_build_tree/` into your Lineage source directory:
+```bash
+# Copy local manifest
+mkdir -p .repo/local_manifests
+cp /path/to/lineage_build_tree/manifests/x9.xml .repo/local_manifests/
+
+# Sync source
+repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags
+
+# Copy device, vendor, and kernel trees
+cp -r /path/to/lineage_build_tree/device/allwinner/eros-p1 device/allwinner/
+cp -r /path/to/lineage_build_tree/vendor/allwinner/eros-p1 vendor/allwinner/
+cp -r /path/to/lineage_build_tree/kernel/allwinner/sun50iw9p1 kernel/allwinner/
+```
+
+### 4. Build
+```bash
+source build/envsetup.sh
+lunch lineage_eros_p1-userdebug
+mka bacon -j$(nproc)
+```
+The output zip will be in `out/target/product/eros-p1/lineage-17.1-*-eros_p1.zip`.
+
+---
+
+## Method B: Quick LineageOS 17.1 via GSI (Zero Build Time)
+
+Since the X9 is Treble-compliant (`ro.treble.enabled=true`) with an Android 10 Dynamic Super partition and AVB GSI keys baked in:
+
+1. Download the **LineageOS 17.1 GSI** (Android 10) for target:
+   - **`arm_a64`** (or `arm32_binder64`)
+   - Variant: `bvS` (Vanilla system, no GApps) or `bgS` (with GApps)
+   - Source: AndyYan's LineageOS 17.1 GSI or phhusson's Treble builds.
+2. Unpack `system.img`.
+3. Flash via ADB root / fastbootd:
+   ```bash
+   adb reboot fastboot
+   fastboot flash system system.img
+   fastboot -w
+   fastboot reboot
+   ```
+4. All existing hardware acceleration (Mali GPU, Seekwave Wi-Fi, CedarX decoder, and IR remote) continues to run off the untouched `/vendor` and `/boot` partitions!

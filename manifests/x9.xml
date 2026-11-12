@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+    <!-- LineageOS 17.1 (Android 10) Local Manifest for X9 / Allwinner H616 (eros-p1) -->
+
+    <!-- Device Tree -->
+    <!-- Place device tree files in device/allwinner/eros-p1 -->
+
+    <!-- Vendor Tree -->
+    <!-- Place vendor tree files in vendor/allwinner/eros-p1 -->
+
+    <!-- Prebuilt Kernel & Config -->
+    <!-- Place kernel files in kernel/allwinner/sun50iw9p1 -->
+
+    <!-- Android TV packages from AOSP/Lineage -->
+    <project path="device/google/atv" name="LineageOS/android_device_google_atv" remote="github" revision="lineage-17.1" />
+</manifest>
