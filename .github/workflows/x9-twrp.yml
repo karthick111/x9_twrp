@@ -1,0 +1,75 @@
+name: X9 TWRP experimental build
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    env:
+      TREE: ${{ github.workspace }}/android
+      OUTBOX: ${{ github.workspace }}/result
+      ALLOW_MISSING_DEPENDENCIES: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            twrp
+            kernel/allwinner/sun50iw9p1
+      - name: Verify stock components and test the checker
+        run: |
+          python3 twrp/x9_image.py
+          python3 -m unittest discover -s twrp
+      - name: Prepare disposable GitHub runner
+        run: |
+          set -eo pipefail
+          mkdir -p "$TREE" "$OUTBOX"
+          # Only unused preinstalled tools on this disposable hosted VM.
+          if [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]; then
+            sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          fi
+          df -h "$TREE"
+          sudo apt-get update
+          sudo apt-get install -y repo bc bison build-essential ccache curl flex git-lfs \
+            gperf libelf-dev liblz4-tool libncurses5 libssl-dev libxml2-utils \
+            lzop python3 python-is-python3 rsync unzip xsltproc zip zlib1g-dev
+          git config --global user.email x9-build@example.invalid
+          git config --global user.name X9-builder
+      - name: Sync minimal TeamWin Android 11 sources
+        run: |
+          set -eo pipefail
+          cd "$TREE"
+          repo init --depth=1 --no-clone-bundle -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b twrp-11
+          repo sync -c -j4 --no-tags --no-clone-bundle --retry-fetches=3
+          repo manifest -r -o "$OUTBOX/sources.xml"
+          df -h .
+      - name: Build standalone recovery
+        run: |
+          set -eo pipefail
+          cd "$TREE"
+          mkdir -p device/allwinner
+          cp -a "$GITHUB_WORKSPACE/twrp/device/allwinner/eros-p1" device/allwinner/
+          cp "$GITHUB_WORKSPACE/kernel/allwinner/sun50iw9p1/Image" device/allwinner/eros-p1/prebuilt/Image
+          source build/envsetup.sh
+          lunch twrp_x9-eng
+          m -j2 recoveryimage 2>&1 | tee "$OUTBOX/build.log"
+      - name: Check X9 image layout and stage artifact
+        run: |
+          set -eo pipefail
+          image="$TREE/out/target/product/eros-p1/recovery.img"
+          python3 twrp/x9_image.py --candidate "$image" | tee "$OUTBOX/checks.txt"
+          cp "$image" "$OUTBOX/X9-TWRP-EXPERIMENTAL.img"
+          cd "$OUTBOX"
+          sha256sum X9-TWRP-EXPERIMENTAL.img > SHA256SUMS
+      - name: Retain diagnostics and any validated candidate
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: x9-twrp-${{ github.run_id }}-${{ github.run_attempt }}
+          path: result/
+          if-no-files-found: warn
+          retention-days: 7
