@@ -25,4 +25,6 @@ Run `start-x9-menu.ps1` from PowerShell in a fresh build 5 recovery session. It 
 
 The first directional press focuses a control. In Terminal, use arrows to move, OK to type, Shift for capitals and ?123 for symbols. The checkmark acts as Enter and may run a command. Back leaves Terminal. Mouse toggles cursor mode.
 
+In D-pad mode the helper parks the pointer outside the visible screen. Switching to mouse mode brings it back to the center.
+
 The live helper uses a fixed keyboard grid and theme for this display. The native C++ patch does not yet include the Terminal keyboard grid. Neither ZIP is flashable. The live helper and theme disappear on reboot. The two timeout preferences are saved separately from the theme.

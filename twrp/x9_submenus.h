@@ -70,9 +70,7 @@ static void redraw_focus(void){
     // GUIFill checks its condition only during Render. A relative input
     // event causes a full redraw without switching pages or tapping.
     usleep(30000);
-    send_event(EV_REL,REL_X,1);
-    usleep(24000);
-    send_event(EV_REL,REL_X,-1);
+    position_pointer(1);
 }
 static int visible(Target *t,int offset){
     if(offset<0)return 0;

@@ -17,6 +17,17 @@ static void send_event(int type,int code,int value) {
     emit(type,code,value);
     emit(EV_SYN,SYN_REPORT,0);
 }
+// Build 5 clamps relative movement at (1280,720), just outside the
+// framebuffer. TWRP still receives the redraw events used by GUIFill.
+static void position_pointer(int nav) {
+    send_event(EV_REL,REL_X,1280);
+    send_event(EV_REL,REL_Y,720);
+    if(!nav){
+        // The X9 theme uses a 2.5x mouse speed multiplier.
+        send_event(EV_REL,REL_X,-256);
+        send_event(EV_REL,REL_Y,-144);
+    }
+}
 static long long now(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC,&t);
@@ -58,10 +69,14 @@ int main(int argc,char **argv) {
     fprintf(stderr,"ready clicks=%d\n",clicks);
     struct pollfd p={.fd=fd,.events=POLLIN};
     int held=-1,steps=0,drag=0;
-    long long toggle_after=0;
+    long long toggle_after=0, park_at=now()+500, park_until=now()+5000;
     long long start=0,next=0;
     for(;;){
-        int ready=poll(&p,1,held<0?-1:20);
+        if(nav && now()>=park_at && now()<park_until){
+            position_pointer(1);
+            park_at=now()+650;
+        }
+        int ready=poll(&p,1,held>=0?20:(nav && now()<park_until?150:-1));
         CHECK(ready);
         if(ready){
             struct input_event e;
@@ -75,6 +90,8 @@ int main(int argc,char **argv) {
                 if(drag) send_event(EV_KEY,BTN_LEFT,0);
                 drag=0;
                 nav=!nav;
+                focus=NULL;
+                position_pointer(nav);
                 toggle_after=start+700;
                 fprintf(stderr,"nav=%d\n",nav);
                 continue;
