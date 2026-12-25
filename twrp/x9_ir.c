@@ -33,6 +33,17 @@ static long long now(void) {
     clock_gettime(CLOCK_MONOTONIC,&t);
     return t.tv_sec*1000LL+t.tv_nsec/1000000;
 }
+static int cursor_ready(void) {
+    FILE *log=fopen("/tmp/recovery.log","r");
+    if(!log)return 0;
+    char line[512];
+    int found=0;
+    while(fgets(line,sizeof line,log)){
+        if(strstr(line,"Found mouse 'X9 IR Mouse'")){found=1;break;}
+    }
+    fclose(log);
+    return found;
+}
 #include "x9_submenus.h"
 static void remote_key(int key,int nav){
     if(nav && navigate(key))return;
@@ -86,11 +97,16 @@ int main(int argc,char **argv) {
     fprintf(stderr,"ready clicks=%d\n",clicks);
     struct pollfd p={.fd=fd,.events=POLLIN};
     int held=-1,steps=0,drag=0;
-    long long toggle_after=0, park_at=now()+500, park_until=now()+5000;
+    long long toggle_after=0, park_at=now()+500, park_until=now()+120000;
+    int detected=0;
     long long start=0,next=0;
     for(;;){
         if(nav && now()>=park_at && now()<park_until){
-            position_pointer(1);
+            if(!detected && cursor_ready()){
+                detected=1;
+                park_until=now()+3500;
+            }
+            if(detected)position_pointer(1);
             park_at=now()+650;
         }
         int ready=poll(&p,1,held>=0?10:(nav && now()<park_until?150:-1));
@@ -114,6 +130,7 @@ int main(int argc,char **argv) {
                 continue;
             }
             if(nav || (navigation_enabled && key==17)){
+                if(nav && !detected)position_pointer(1);
                 next=start+400;
                 remote_key(key,nav);
                 continue;

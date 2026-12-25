@@ -30,3 +30,17 @@ In D-pad mode the helper parks the pointer outside the visible screen. Switching
 Hold an arrow for 400 ms to start repeating at 130 ms intervals. Repeat stops after 2.5 seconds in case the receiver misses the release. Release and press again to continue. OK, Back and Home do not auto-repeat.
 
 The live helper uses a fixed keyboard grid and theme for this display. The native C++ patch does not yet include the Terminal keyboard grid. Neither ZIP is flashable. The live helper and theme disappear on reboot. The two timeout preferences are saved separately from the theme.
+
+## Repack build 5 for automatic startup
+
+The repack uses an unmodified build 5 recovery image and the X9 stock recovery's Android-format `system/etc/recovery.fstab`. The script checks both inputs against known hashes. Keep the original images and a full partition backup outside the repo.
+
+Extract build 5's `twres/ui.xml` and `twres/landscape.xml` into an empty directory called `resources`. With Python 3 and Zig 0.13 available, run these commands at the repository root.
+
+```sh
+python3 twrp/x9_live.py resources
+zig cc -target arm-linux-musleabihf -static -Os -s twrp/x9_ir.c -o resources/x9-nav
+python3 twrp/repack_x9.py build5.img resources android-recovery.fstab X9-TWRP-3.7.0-IR.img
+```
+
+This path keeps the original TWRP binary. The recovery init service starts the privileged input helper on boot. TWRP reads the original mount definitions from `/etc/twrp.fstab`. Android init uses `/etc/recovery.fstab` to find the misc partition on recovery reboots. The image is specific to this X9. The script has no device access and performs no flashing.
