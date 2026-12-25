@@ -54,6 +54,9 @@ jobs:
           mkdir -p device/allwinner
           cp -a "$GITHUB_WORKSPACE/twrp/device/allwinner/eros-p1" device/allwinner/
           cp "$GITHUB_WORKSPACE/kernel/allwinner/sun50iw9p1/Image" device/allwinner/eros-p1/prebuilt/Image
+          g++ -std=c++17 "$GITHUB_WORKSPACE/twrp/test_focus.cpp" -o "$RUNNER_TEMP/test_focus"
+          "$RUNNER_TEMP/test_focus"
+          python3 "$GITHUB_WORKSPACE/twrp/x9_nav.py" bootable/recovery
           source build/envsetup.sh
           lunch twrp_x9-eng
           m -j2 recoveryimage 2>&1 | tee "$OUTBOX/build.log"
