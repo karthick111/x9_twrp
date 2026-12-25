@@ -27,4 +27,6 @@ The first directional press focuses a control. In Terminal, use arrows to move, 
 
 In D-pad mode the helper parks the pointer outside the visible screen. Switching to mouse mode brings it back to the center.
 
+Hold an arrow for 400 ms to start repeating at 130 ms intervals. Repeat stops after 2.5 seconds in case the receiver misses the release. Release and press again to continue. OK, Back and Home do not auto-repeat.
+
 The live helper uses a fixed keyboard grid and theme for this display. The native C++ patch does not yet include the Terminal keyboard grid. Neither ZIP is flashable. The live helper and theme disappear on reboot. The two timeout preferences are saved separately from the theme.

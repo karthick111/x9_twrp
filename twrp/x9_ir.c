@@ -34,6 +34,23 @@ static long long now(void) {
     return t.tv_sec*1000LL+t.tv_nsec/1000000;
 }
 #include "x9_submenus.h"
+static void remote_key(int key,int nav){
+    if(nav && navigate(key))return;
+    int k;
+    switch(key){
+        case 22:k=KEY_F13;break;
+        case 26:k=KEY_F14;break;
+        case 81:k=KEY_F15;break;
+        case 80:k=KEY_F16;break;
+        case 19:k=KEY_F17;break;
+        case 25:k=KEY_BACK;break;
+        case 17:k=KEY_HOMEPAGE;break;
+        default:return;
+    }
+    send_event(EV_KEY,k,1);
+    usleep(10000);
+    send_event(EV_KEY,k,0);
+}
 int main(int argc,char **argv) {
     int clicks=argc==2 && !strcmp(argv[1],"--click");
     int nav=argc==2 && !strcmp(argv[1],"--nav");
@@ -76,7 +93,7 @@ int main(int argc,char **argv) {
             position_pointer(1);
             park_at=now()+650;
         }
-        int ready=poll(&p,1,held>=0?20:(nav && now()<park_until?150:-1));
+        int ready=poll(&p,1,held>=0?10:(nav && now()<park_until?150:-1));
         CHECK(ready);
         if(ready){
             struct input_event e;
@@ -92,27 +109,13 @@ int main(int argc,char **argv) {
                 nav=!nav;
                 focus=NULL;
                 position_pointer(nav);
-                toggle_after=start+700;
+                toggle_after=start+350;
                 fprintf(stderr,"nav=%d\n",nav);
                 continue;
             }
             if(nav || (navigation_enabled && key==17)){
-                if(nav && navigate(key))continue;
-                int k=0;
-                switch(key){
-                    case 22:k=KEY_F13;break;
-                    case 26:k=KEY_F14;break;
-                    case 81:k=KEY_F15;break;
-                    case 80:k=KEY_F16;break;
-                    case 19:k=KEY_F17;break;
-                    case 25:k=KEY_BACK;break;
-                    case 17:k=KEY_HOMEPAGE;break;
-                }
-                if(k){
-                    send_event(EV_KEY,k,1);
-                    usleep(40000);
-                    send_event(EV_KEY,k,0);
-                }
+                next=start+400;
+                remote_key(key,nav);
                 continue;
             }
             // FE01 Mouse (0) or Menu (76) toggles a latched left button.
@@ -132,7 +135,15 @@ int main(int argc,char **argv) {
                 send_event(EV_KEY,btn,0);
             }
         }
-        if(nav || held<0 || now()<next || now()-start>2500) continue;
+        if(held<0 || now()<next || now()-start>2500) continue;
+        if(nav){
+            // Never repeat OK, Back, Home or gestures, even on a lost key-up.
+            if(held==22 || held==26 || held==81 || held==80){
+                next=now()+130;
+                remote_key(held,1);
+            }
+            continue;
+        }
         int delta=steps<5?10:20;
         if(held==22 || held==26) send_event(EV_REL,REL_Y,held==22?-delta:delta);
         if(held==81 || held==80) send_event(EV_REL,REL_X,held==81?-delta:delta);

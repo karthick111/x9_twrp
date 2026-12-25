@@ -1,5 +1,6 @@
 // Runtime companion to x9_submenus.py for the X9 build 5 landscape theme.
 #include <linux/fb.h>
+#include <sys/stat.h>
 typedef struct { char page[64]; int id,x,y,w,h,scroll; } Target;
 static Target map[512], *focus;
 static int count,screen,touch;
@@ -44,7 +45,7 @@ static void tap(int x,int y,int dy){
         emit(EV_SYN,SYN_REPORT,0);
         usleep(18000);
     }
-    usleep(65000);
+    usleep(dy?65000:10000);
     emit(EV_ABS,ABS_MT_TRACKING_ID,-1);
     emit(EV_KEY,BTN_TOUCH,0);
     emit(EV_SYN,SYN_REPORT,0);
@@ -69,7 +70,7 @@ static int marked(Target *t,int offset){
 static void redraw_focus(void){
     // GUIFill checks its condition only during Render. A relative input
     // event causes a full redraw without switching pages or tapping.
-    usleep(30000);
+    usleep(12000);
     position_pointer(1);
 }
 static int visible(Target *t,int offset){
@@ -84,13 +85,29 @@ static int visible(Target *t,int offset){
     return 0;
 }
 static int navigate(int key){
-    char page[64]="",overlay[64]="",line[512];
+    static char page[64],overlay[64];
+    static long pos;
+    static ino_t inode;
+    char line[512];
     FILE *f=fopen("/tmp/recovery.log","r");
-    if(!f)return 0;
+    if(!f)return 1;
+    struct stat st;
+    if(fstat(fileno(f),&st)<0){fclose(f);return 1;}
+    if(st.st_ino!=inode || st.st_size<pos){
+        inode=st.st_ino;
+        pos=0;
+        page[0]=overlay[0]=0;
+        focus=NULL;
+    }
+    if(fseek(f,pos,SEEK_SET)){fclose(f);return 1;}
     while(fgets(line,sizeof line,f)){
+        if(!strchr(line,'\n') && feof(f))break;
+        pos=ftell(f);
         if(!strncmp(line,"I:Set page: '",13)){
+            focus=NULL;
             sscanf(line,"I:Set page: '%63[^']",page);
         }else if(!strncmp(line,"I:Set overlay: '",16)){
+            focus=NULL;
             overlay[0]=0;
             sscanf(line,"I:Set overlay: '%63[^']",overlay);
         }
@@ -101,7 +118,7 @@ static int navigate(int key){
         focus=NULL;return 0;
     }
     int offset=frame();
-    if(focus && (strcmp(focus->page,name) || !marked(focus,offset)))focus=NULL;
+    if(focus && (strcmp(focus->page,name) || (key!=22 && key!=26 && key!=81 && key!=80 && !marked(focus,offset))))focus=NULL;
     if(focus && focus->scroll && (key==24 || key==16)){
         // Only scroll within the selected list pane. Never swipe horizontally.
         if(!strcmp(name,"reboot") || !strcmp(name,"advanced"))return 1;
@@ -149,7 +166,7 @@ static int navigate(int key){
     if(!best)return focus!=NULL;
     focus=best;
     send_event(EV_KEY,704+best->id,1);
-    usleep(42000);
+    usleep(10000);
     send_event(EV_KEY,704+best->id,0);
     redraw_focus();
     fprintf(stderr,"focus %s %d\n",name,best->id);
