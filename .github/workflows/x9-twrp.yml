@@ -23,6 +23,10 @@ jobs:
           git clone --depth=1 -b twrp-11 https://github.com/karthick111/android_device_allwinner_eros-p1.git device/allwinner/eros-p1
       - name: Verify stock components and test the checker
         run: |
+          mkdir -p "$OUTBOX"
+          git -C device/allwinner/eros-p1 rev-parse HEAD | tee "$OUTBOX/device-revision.txt"
+          cc -Wall -Wextra -Werror device/allwinner/eros-p1/tools/test_wipe.c -o "$RUNNER_TEMP/test_wipe"
+          "$RUNNER_TEMP/test_wipe"
           python3 twrp/x9_image.py
           python3 -m unittest discover -s twrp
       - name: Prepare disposable GitHub runner
@@ -53,8 +57,8 @@ jobs:
         run: |
           set -eo pipefail
           cd "$TREE"
-          mkdir -p device/allwinner
-          cp -a "$GITHUB_WORKSPACE/device/allwinner/eros-p1" device/allwinner/
+          mkdir -p device/allwinner/eros-p1
+          git -C "$GITHUB_WORKSPACE/device/allwinner/eros-p1" archive HEAD | tar -x -C device/allwinner/eros-p1
           source build/envsetup.sh
           lunch twrp_x9-eng
           m -j2 recoveryimage 2>&1 | tee "$OUTBOX/build.log"
@@ -63,6 +67,7 @@ jobs:
           set -eo pipefail
           image="$TREE/out/target/product/eros-p1/recovery.img"
           python3 twrp/x9_image.py --candidate "$image" | tee "$OUTBOX/checks.txt"
+          python3 device/allwinner/eros-p1/tools/check_ir.py "$image" | tee -a "$OUTBOX/checks.txt"
           cp "$image" "$OUTBOX/X9-TWRP-EXPERIMENTAL.img"
           cd "$OUTBOX"
           sha256sum X9-TWRP-EXPERIMENTAL.img > SHA256SUMS
