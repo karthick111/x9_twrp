@@ -38,8 +38,9 @@ jobs:
           cd "$RUNNER_TEMP/kernel"
           TC="$RUNNER_TEMP/tc/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu/bin/aarch64-linux-gnu-"
           cp "$GITHUB_WORKSPACE/kernel/x9_stock_defconfig" .config
-          make ARCH=arm64 CROSS_COMPILE="$TC" olddefconfig
-          make ARCH=arm64 CROSS_COMPILE="$TC" -j"$(nproc)" Image 2>&1 | tee "$OUTBOX/build.log"
+          touch .scmversion
+          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" olddefconfig
+          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" -j"$(nproc)" Image 2>&1 | tee "$OUTBOX/build.log"
           cp arch/arm64/boot/Image "$OUTBOX/Image"
           cp .config "$OUTBOX/kernel.config"
           cp Module.symvers "$OUTBOX/Module.symvers" || true
