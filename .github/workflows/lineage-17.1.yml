@@ -1,0 +1,76 @@
+name: X9 LineageOS 17.1 build
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lineage:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    env:
+      TREE: ${{ github.workspace }}/lineage
+      OUTBOX: ${{ github.workspace }}/result
+      ALLOW_MISSING_DEPENDENCIES: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare runner disk, swap, and packages
+        run: |
+          set -eo pipefail
+          mkdir -p "$TREE" "$OUTBOX"
+          if [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]; then
+            sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
+            sudo apt-get clean
+          fi
+          df -h /
+          sudo fallocate -l 12G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=12288
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+          sudo apt-get update
+          sudo apt-get install -y repo bc bison build-essential ccache curl flex git-lfs \
+            gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev \
+            libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev \
+            libssl-dev libxml2 libxml2-utils lzop pngcrush python2 python3 \
+            rsync schedtool squashfs-tools xsltproc zip zlib1g-dev
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
+          git config --global user.email x9-build@example.invalid
+          git config --global user.name X9-builder
+      - name: Sync LineageOS 17.1 (--depth=1) and X9 trees
+        run: |
+          set -eo pipefail
+          cd "$TREE"
+          mkdir -p .repo/local_manifests
+          repo init --depth=1 --no-clone-bundle -u https://github.com/LineageOS/android.git -b lineage-17.1
+          python3 -c 'import pathlib; pathlib.Path(".repo/local_manifests/x9.xml").write_text("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest>\n  <project path=\"device/allwinner/eros-p1\" name=\"karthick111/android_device_allwinner_eros-p1\" remote=\"github\" revision=\"lineage-17.1\" />\n  <project path=\"vendor/allwinner/eros-p1\" name=\"karthick111/android_vendor_allwinner_eros-p1\" remote=\"github\" revision=\"lineage-17.1\" />\n</manifest>\n")'
+          repo sync -c -j4 --no-tags --no-clone-bundle --retry-fetches=3
+          df -h .
+      - name: Build LineageOS 17.1 Android TV
+        run: |
+          set -eo pipefail
+          cd "$TREE"
+          export USE_CCACHE=0
+          source build/envsetup.sh
+          lunch lineage_eros_p1-userdebug
+          mka bacon -j2 2>&1 | tee "$OUTBOX/build.log"
+      - name: Stage build artifacts
+        if: success()
+        run: |
+          set -eo pipefail
+          OUT="$TREE/out/target/product/eros-p1"
+          cp "$OUT"/lineage-17.1-*.zip "$OUTBOX/" || true
+          cp "$OUT/boot.img" "$OUT/vbmeta.img" "$OUTBOX/" || true
+          cd "$OUTBOX"
+          sha256sum * > SHA256SUMS || true
+      - name: Upload build artifacts and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: x9-lineage17-${{ github.run_id }}-${{ github.run_attempt }}
+          path: result/
+          if-no-files-found: warn
+          retention-days: 7
