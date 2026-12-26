@@ -22,7 +22,7 @@ jobs:
           set -eo pipefail
           mkdir -p "$TREE" "$OUTBOX"
           if [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]; then
-            sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost
+            sudo rm -rf -- /usr/local/lib/android/sdk /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost /opt/hostedtoolcache
             sudo apt-get clean
           fi
           df -h /
