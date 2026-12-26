@@ -26,10 +26,16 @@ jobs:
             sudo apt-get clean
           fi
           df -h /
-          sudo fallocate -l 12G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=12288
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          # Keep the runner's active swap and top it up to 12 GiB.
+          swap_mib=$(awk '/^SwapTotal:/ { print int(($2 + 1023) / 1024) }' /proc/meminfo)
+          extra_mib=$((12288 - swap_mib))
+          if (( extra_mib > 0 )); then
+            swap_path=$(sudo mktemp /x9-swap.XXXXXXXX)
+            sudo dd if=/dev/zero of="$swap_path" bs=1M count="$extra_mib" status=none
+            sudo mkswap "$swap_path"
+            sudo swapon "$swap_path"
+          fi
+          swapon --show
           free -h
           sudo apt-get update
           sudo apt-get install -y repo bc bison build-essential ccache curl flex git-lfs \
