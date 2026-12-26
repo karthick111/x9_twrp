@@ -23,7 +23,8 @@ jobs:
           sudo apt-get install -y bc bison build-essential curl flex gperf \
             libelf-dev libncurses5-dev libssl-dev lzop python3 rsync xz-utils zlib1g-dev
           curl -fsSL -o "$RUNNER_TEMP/tc/gcc.tar.xz" \
-            "https://releases.linaro.org/components/toolchain/binaries/5.3-2016.05/aarch64-linux-gnu/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu.tar.xz"
+            "https://github.com/YuzukiHD/sunxi-bsp-toolchains/releases/download/1.0.0/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu.tar.xz"
+          ls -lh "$RUNNER_TEMP/tc/gcc.tar.xz"
           tar -xf "$RUNNER_TEMP/tc/gcc.tar.xz" -C "$RUNNER_TEMP/tc"
       - name: Clone lineage-on-allwinner 4.9.170 kernel
         run: |
