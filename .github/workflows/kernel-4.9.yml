@@ -32,21 +32,33 @@ jobs:
           git clone --depth=1 -b lineage-20 \
             https://github.com/lineage-on-allwinner/android_kernel_allwinner_4.9.git \
             "$RUNNER_TEMP/kernel"
-      - name: Build Image with X9 stock config
+      - name: Build Image and modules with X9 stock config
         run: |
           set -eo pipefail
           cd "$RUNNER_TEMP/kernel"
           TC="$RUNNER_TEMP/tc/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu/bin/aarch64-linux-gnu-"
+          MODOUT="$RUNNER_TEMP/modinstall"
           cp "$GITHUB_WORKSPACE/kernel/x9_stock_defconfig" .config
           touch .scmversion
           make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" olddefconfig
-          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" -j"$(nproc)" Image 2>&1 | tee "$OUTBOX/build.log"
+          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" -j"$(nproc)" Image modules 2>&1 | tee "$OUTBOX/build.log"
           cp arch/arm64/boot/Image "$OUTBOX/Image"
           cp .config "$OUTBOX/kernel.config"
           cp Module.symvers "$OUTBOX/Module.symvers" || true
+          rm -rf "$MODOUT"
+          mkdir -p "$MODOUT" "$OUTBOX/modules"
+          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" INSTALL_MOD_PATH="$MODOUT" modules_install 2>&1 | tee -a "$OUTBOX/build.log"
+          tar -C "$MODOUT" -czf "$OUTBOX/modules.tar.gz" lib/modules
+          find "$MODOUT/lib/modules" -type f -name '*.ko' | sort | while read -r ko; do
+            cp "$ko" "$OUTBOX/modules/"
+            vm="$(modinfo -F vermagic "$ko" 2>/dev/null || echo 'unknown')"
+            printf '%s\t%s\t%s\n' "$(basename "$ko")" "$(stat -c '%s' "$ko")" "$vm"
+          done > "$OUTBOX/modules-list.txt"
           cd "$OUTBOX"
-          sha256sum Image > SHA256SUMS
-          ls -lh Image
+          sha256sum Image modules.tar.gz kernel.config Module.symvers > SHA256SUMS
+          ls -lh Image modules.tar.gz
+          echo "Built modules: $(wc -l < modules-list.txt)"
+          cat modules-list.txt
       - name: Upload kernel artifact
         if: always()
         uses: actions/upload-artifact@v4
