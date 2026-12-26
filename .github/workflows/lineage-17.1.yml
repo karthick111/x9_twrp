@@ -55,7 +55,7 @@ jobs:
           python3 -c 'import pathlib; pathlib.Path(".repo/local_manifests/x9.xml").write_text("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest>\n  <project path=\"device/allwinner/eros-p1\" name=\"karthick111/android_device_allwinner_eros-p1\" remote=\"github\" revision=\"lineage-17.1\" />\n  <project path=\"vendor/allwinner/eros-p1\" name=\"karthick111/android_vendor_allwinner_eros-p1\" remote=\"github\" revision=\"lineage-17.1\" />\n</manifest>\n")'
           repo sync -c -j4 --no-tags --no-clone-bundle --retry-fetches=3
           git lfs install
-          git -C external/chromium-webview lfs pull
+          git -C external/chromium-webview/prebuilt/arm lfs pull
           df -h .
       - name: Build LineageOS 17.1 Android TV
         run: |
