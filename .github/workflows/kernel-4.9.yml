@@ -1,0 +1,55 @@
+name: X9 Kernel 4.9.170 build
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      OUTBOX: ${{ github.workspace }}/result
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build dependencies and Linaro GCC 5.3.1
+        run: |
+          set -eo pipefail
+          mkdir -p "$OUTBOX" "$RUNNER_TEMP/tc"
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential curl flex gperf \
+            libelf-dev libncurses5-dev libssl-dev lzop python3 rsync xz-utils zlib1g-dev
+          curl -fsSL -o "$RUNNER_TEMP/tc/gcc.tar.xz" \
+            "https://releases.linaro.org/components/toolchain/binaries/5.3-2016.05/aarch64-linux-gnu/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu.tar.xz"
+          tar -xf "$RUNNER_TEMP/tc/gcc.tar.xz" -C "$RUNNER_TEMP/tc"
+      - name: Clone lineage-on-allwinner 4.9.170 kernel
+        run: |
+          set -eo pipefail
+          git clone --depth=1 -b lineage-20 \
+            https://github.com/lineage-on-allwinner/android_kernel_allwinner_4.9.git \
+            "$RUNNER_TEMP/kernel"
+      - name: Build Image with X9 stock config
+        run: |
+          set -eo pipefail
+          cd "$RUNNER_TEMP/kernel"
+          TC="$RUNNER_TEMP/tc/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu/bin/aarch64-linux-gnu-"
+          cp "$GITHUB_WORKSPACE/kernel/x9_stock_defconfig" .config
+          make ARCH=arm64 CROSS_COMPILE="$TC" olddefconfig
+          make ARCH=arm64 CROSS_COMPILE="$TC" -j"$(nproc)" Image 2>&1 | tee "$OUTBOX/build.log"
+          cp arch/arm64/boot/Image "$OUTBOX/Image"
+          cp .config "$OUTBOX/kernel.config"
+          cp Module.symvers "$OUTBOX/Module.symvers" || true
+          cd "$OUTBOX"
+          sha256sum Image > SHA256SUMS
+          ls -lh Image
+      - name: Upload kernel artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: x9-kernel-4.9-${{ github.run_id }}-${{ github.run_attempt }}
+          path: result/
+          if-no-files-found: warn
+          retention-days: 7
