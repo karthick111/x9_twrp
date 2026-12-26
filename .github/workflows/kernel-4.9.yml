@@ -26,13 +26,16 @@ jobs:
             "https://github.com/YuzukiHD/sunxi-bsp-toolchains/releases/download/1.0.0/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu.tar.xz"
           ls -lh "$RUNNER_TEMP/tc/gcc.tar.xz"
           tar -xf "$RUNNER_TEMP/tc/gcc.tar.xz" -C "$RUNNER_TEMP/tc"
-      - name: Clone lineage-on-allwinner 4.9.170 kernel
+      - name: Clone kernel and SeekWave driver sources
         run: |
           set -eo pipefail
           git clone --depth=1 -b lineage-20 \
             https://github.com/lineage-on-allwinner/android_kernel_allwinner_4.9.git \
             "$RUNNER_TEMP/kernel"
-      - name: Build Image and modules with X9 stock config
+          git clone --depth=1 -b master \
+            https://github.com/daeiron/ea6x21qx_driver.git \
+            "$RUNNER_TEMP/ea6x21qx"
+      - name: Build Image, core modules, mali_kbase, and SeekWave
         run: |
           set -eo pipefail
           cd "$RUNNER_TEMP/kernel"
@@ -40,6 +43,16 @@ jobs:
           MODOUT="$RUNNER_TEMP/modinstall"
           cp "$GITHUB_WORKSPACE/kernel/x9_stock_defconfig" .config
           touch .scmversion
+          # Match stock CONFIG_CFG80211_WEXT_EXPORT=y (hidden bool selected by out-of-tree Wi-Fi)
+          python3 -c '
+          p = "net/wireless/Kconfig"
+          s = open(p).read()
+          t = "config CFG80211_WEXT_EXPORT\n\tbool\n"
+          if t in s and "default y" not in s.split(t, 1)[1].split("\n\n", 1)[0]:
+              s = s.replace(t, t + "\tdefault y\n", 1)
+              open(p, "w").write(s)
+              print("Enabled CFG80211_WEXT_EXPORT default y")
+          '
           make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" olddefconfig
           make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" -j"$(nproc)" Image modules 2>&1 | tee "$OUTBOX/build.log"
           cp arch/arm64/boot/Image "$OUTBOX/Image"
@@ -48,9 +61,59 @@ jobs:
           rm -rf "$MODOUT"
           mkdir -p "$MODOUT" "$OUTBOX/modules"
           make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" INSTALL_MOD_PATH="$MODOUT" modules_install 2>&1 | tee -a "$OUTBOX/build.log"
-          tar -C "$MODOUT" -czf "$OUTBOX/modules.tar.gz" lib/modules
+
+          echo "=== Building mali_kbase.ko (r20p0-01rel0, platform=sunxi) ==="
+          set +e
+          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" \
+            -C "$RUNNER_TEMP/kernel" \
+            M="$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard" \
+            CONFIG_MALI_MIDGARD=m \
+            CONFIG_MALI_PLATFORM_NAME=sunxi \
+            -j"$(nproc)" modules 2>&1 | tee "$OUTBOX/mali-build.log"
+          MALI_RC="${PIPESTATUS[0]}"
+          set -e
+          echo "mali_kbase exit code: $MALI_RC"
+          if [ -f "$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard/mali_kbase.ko" ]; then
+            cp "$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard/mali_kbase.ko" "$OUTBOX/modules/"
+          fi
+
+          echo "=== Building SeekWave skw_sdio.ko + skw.ko (daeiron/ea6x21qx_driver) ==="
+          SKW_ROOT="$RUNNER_TEMP/ea6x21qx"
+          SKW_INC="$SKW_ROOT/include/linux/platform_data"
+          SKW_SYMS="$SKW_ROOT/drivers/seekwaveplatform/Module.symvers"
+          SKW_FLAGS="-I$SKW_INC -I$SKW_ROOT/drivers/skwifi -include $SKW_INC/skw6160_config.h"
+          set +e
+          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" \
+            -C "$RUNNER_TEMP/kernel" \
+            M="$SKW_ROOT/drivers/seekwaveplatform" \
+            CONFIG_SKW_SDIOHAL=m CONFIG_SEEKWAVE_BSP_DRIVERS=m \
+            CONFIG_SKW_BSP_UCOM=m CONFIG_SKW_BSP_BOOT=m \
+            skw_extra_flags="$SKW_FLAGS" \
+            -j"$(nproc)" modules 2>&1 | tee "$OUTBOX/skw-build.log"
+          SKW_BSP_RC="${PIPESTATUS[0]}"
+          if [ -f "$SKW_ROOT/drivers/seekwaveplatform/skw_sdio.ko" ]; then
+            cp "$SKW_ROOT/drivers/seekwaveplatform/skw_sdio.ko" "$OUTBOX/modules/"
+          fi
+          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" \
+            -C "$RUNNER_TEMP/kernel" \
+            M="$SKW_ROOT/drivers/skwifi" \
+            CONFIG_WLAN_VENDOR_SEEKWAVE=m CONFIG_SKW_VENDOR=m \
+            PERL=perl \
+            skw_extra_flags="$SKW_FLAGS" \
+            skw_extra_symbols="$SKW_SYMS" \
+            -j"$(nproc)" modules 2>&1 | tee -a "$OUTBOX/skw-build.log"
+          SKW_WIFI_RC="${PIPESTATUS[0]}"
+          set -e
+          echo "skw_bsp exit code: $SKW_BSP_RC, skw_wifi exit code: $SKW_WIFI_RC"
+          if [ -f "$SKW_ROOT/drivers/skwifi/skw.ko" ]; then
+            cp "$SKW_ROOT/drivers/skwifi/skw.ko" "$OUTBOX/modules/"
+          fi
+
           find "$MODOUT/lib/modules" -type f -name '*.ko' | sort | while read -r ko; do
             cp "$ko" "$OUTBOX/modules/"
+          done
+          tar -C "$MODOUT" -czf "$OUTBOX/modules.tar.gz" lib/modules
+          find "$OUTBOX/modules" -type f -name '*.ko' | sort | while read -r ko; do
             vm="$(modinfo -F vermagic "$ko" 2>/dev/null || echo 'unknown')"
             printf '%s\t%s\t%s\n' "$(basename "$ko")" "$(stat -c '%s' "$ko")" "$vm"
           done > "$OUTBOX/modules-list.txt"
