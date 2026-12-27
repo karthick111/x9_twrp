@@ -44,6 +44,11 @@ jobs:
           TC="$RUNNER_TEMP/tc/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu/bin/aarch64-linux-gnu-"
           MODOUT="$RUNNER_TEMP/modinstall"
           cp "$GITHUB_WORKSPACE/kernel/x9_stock_defconfig" .config
+            # The X9 uses the standalone Mali Bifrost module below. Do not
+            # select the legacy Allwinner SUNXI_GPU_TYPE path in the kernel
+            # image; it produces a different GPU configuration and has been
+            # shown not to boot on the stock H313/H618 board.
+            sed -i '/^CONFIG_SUNXI_GPU_TYPE=/d' .config
           touch .scmversion
           # Match stock CONFIG_CFG80211_WEXT_EXPORT=y (hidden bool selected by out-of-tree Wi-Fi)
           python3 -c '

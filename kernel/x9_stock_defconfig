@@ -2593,7 +2593,6 @@ CONFIG_VIDEO_ENCODER_DECODER_SUNXI=y
 #
 # GPU support for sunxi
 #
-CONFIG_SUNXI_GPU_TYPE="mali-g31"
 # CONFIG_DRM is not set
 
 #
