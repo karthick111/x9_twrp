@@ -69,18 +69,22 @@ jobs:
           make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" INSTALL_MOD_PATH="$MODOUT" modules_install 2>&1 | tee -a "$OUTBOX/build.log"
 
           echo "=== Building mali_kbase.ko (r20p0-01rel0, platform=sunxi) ==="
+          MALI_DIR="$RUNNER_TEMP/kernel/modules/gpu/mali-bifrost/driver/drivers/gpu/arm/midgard"
+          if [ ! -d "$MALI_DIR" ]; then
+            MALI_DIR="$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard"
+          fi
           set +e
           make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" \
             -C "$RUNNER_TEMP/kernel" \
-            M="$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard" \
+            M="$MALI_DIR" \
             CONFIG_MALI_MIDGARD=m \
             CONFIG_MALI_PLATFORM_NAME=sunxi \
             -j"$(nproc)" modules 2>&1 | tee "$OUTBOX/mali-build.log"
           MALI_RC="${PIPESTATUS[0]}"
           set -e
           echo "mali_kbase exit code: $MALI_RC"
-          if [ -f "$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard/mali_kbase.ko" ]; then
-            cp "$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard/mali_kbase.ko" "$OUTBOX/modules/"
+          if [ -f "$MALI_DIR/mali_kbase.ko" ]; then
+            cp "$MALI_DIR/mali_kbase.ko" "$OUTBOX/modules/"
           fi
 
           echo "=== Building SeekWave skw_sdio.ko + skw.ko (daeiron/ea6x21qx_driver) ==="
