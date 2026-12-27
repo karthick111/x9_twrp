@@ -1,12 +1,6 @@
 name: X9 Kernel 4.9.170 build
 on:
   workflow_dispatch:
-    inputs:
-      kernel_branch:
-        description: 'Kernel branch to build'
-        required: false
-        default: 'lineage-17.1'
-        type: string
 
 permissions:
   contents: read
@@ -15,141 +9,21 @@ jobs:
   kernel:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
-    env:
-      OUTBOX: ${{ github.workspace }}/result
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install build dependencies and Linaro GCC 5.3.1
+      - name: Install build tools
         run: |
-          set -eo pipefail
-          mkdir -p "$OUTBOX" "$RUNNER_TEMP/tc"
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential curl flex gperf \
-            libelf-dev libncurses5-dev libssl-dev lzop python3 rsync xz-utils zlib1g-dev
-          curl -fsSL -o "$RUNNER_TEMP/tc/gcc.tar.xz" \
-            "https://github.com/YuzukiHD/sunxi-bsp-toolchains/releases/download/1.0.0/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu.tar.xz"
-          ls -lh "$RUNNER_TEMP/tc/gcc.tar.xz"
-          tar -xf "$RUNNER_TEMP/tc/gcc.tar.xz" -C "$RUNNER_TEMP/tc"
-      - name: Clone kernel and SeekWave driver sources
-        run: |
-          set -eo pipefail
-          git clone --depth=1 -b "${{ inputs.kernel_branch || 'lineage-17.1' }}" \
-            https://github.com/karthick111/android_kernel_allwinner_4.9.git \
-            "$RUNNER_TEMP/kernel"
-          git clone --depth=1 -b master \
-            https://github.com/daeiron/ea6x21qx_driver.git \
-            "$RUNNER_TEMP/ea6x21qx"
-          git -C "$RUNNER_TEMP/ea6x21qx" apply --whitespace=error "$GITHUB_WORKSPACE/kernel/seekwave-sunxi.patch"
-      - name: Build Image, core modules, mali_kbase, and SeekWave
-        run: |
-          set -eo pipefail
-          cd "$RUNNER_TEMP/kernel"
-          TC="$RUNNER_TEMP/tc/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu/bin/aarch64-linux-gnu-"
-          MODOUT="$RUNNER_TEMP/modinstall"
-          cp "$GITHUB_WORKSPACE/kernel/x9_stock_defconfig" .config
-          touch .scmversion
-          # Match stock CONFIG_CFG80211_WEXT_EXPORT=y (hidden bool selected by out-of-tree Wi-Fi)
-          python3 -c '
-          p = "net/wireless/Kconfig"
-          s = open(p).read()
-          t = "config CFG80211_WEXT_EXPORT\n\tbool\n"
-          if t in s and "default y" not in s.split(t, 1)[1].split("\n\n", 1)[0]:
-              s = s.replace(t, t + "\tdefault y\n", 1)
-              open(p, "w").write(s)
-              print("Enabled CFG80211_WEXT_EXPORT default y")
-          '
-          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" olddefconfig
-          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" -j"$(nproc)" Image modules 2>&1 | tee "$OUTBOX/build.log"
-          cp arch/arm64/boot/Image "$OUTBOX/Image"
-          cp .config "$OUTBOX/kernel.config"
-          cp Module.symvers "$OUTBOX/Module.symvers" || true
-          rm -rf "$MODOUT"
-          mkdir -p "$MODOUT" "$OUTBOX/modules" "$OUTBOX/dtbs"
-          set +e
-          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" sunxi/sun50iw9p1-soc.dtb 2>&1 | tee "$OUTBOX/dtb-build.log"
-          set -e
-          find arch/arm64/boot/dts -type f -name '*.dtb' -exec cp {} "$OUTBOX/dtbs/" \; 2>/dev/null || true
-          ls -lh "$OUTBOX/dtbs/" > "$OUTBOX/dtbs-list.txt" || true
-          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" INSTALL_MOD_PATH="$MODOUT" modules_install 2>&1 | tee -a "$OUTBOX/build.log"
-
-          echo "=== Building mali_kbase.ko (r20p0-01rel0, platform=sunxi) ==="
-          MALI_DIR="$RUNNER_TEMP/kernel/modules/gpu/mali-bifrost/driver/drivers/gpu/arm/midgard"
-          if [ ! -d "$MALI_DIR" ]; then
-            MALI_DIR="$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard"
-          fi
-          set +e
-          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" \
-            -C "$RUNNER_TEMP/kernel" \
-            M="$MALI_DIR" \
-            EXTRA_CFLAGS="-I$MALI_DIR/../../../../include" \
-            CONFIG_MALI_MIDGARD=m \
-            CONFIG_MALI_PLATFORM_NAME=sunxi \
-            -j"$(nproc)" modules 2>&1 | tee "$OUTBOX/mali-build.log"
-          MALI_RC="${PIPESTATUS[0]}"
-          set -e
-          echo "mali_kbase exit code: $MALI_RC"
-          if [ -f "$MALI_DIR/mali_kbase.ko" ]; then
-            cp "$MALI_DIR/mali_kbase.ko" "$OUTBOX/modules/"
-          fi
-
-          echo "=== Building SeekWave skw_sdio.ko + skw.ko (daeiron/ea6x21qx_driver) ==="
-          SKW_ROOT="$RUNNER_TEMP/ea6x21qx"
-          # Linux 4.9 cfg80211_ch_switch_notify takes 2 arguments (dev, chandef)
-          sed -i 's/cfg80211_ch_switch_notify(iface->ndev, &chan_def, 0, 1);/cfg80211_ch_switch_notify(iface->ndev, \&chan_def);/' \
-            "$SKW_ROOT/drivers/skwifi/skw_msg.c"
-          SKW_INC="$SKW_ROOT/include/linux/platform_data"
-          SKW_SYMS="$SKW_ROOT/drivers/seekwaveplatform/Module.symvers"
-          SKW_FLAGS="-I$SKW_INC -I$SKW_ROOT/drivers/skwifi -include $SKW_INC/skw6160_config.h"
-          set +e
-          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" \
-            -C "$RUNNER_TEMP/kernel" \
-            M="$SKW_ROOT/drivers/seekwaveplatform" \
-            CONFIG_SKW_SDIOHAL=m CONFIG_SEEKWAVE_BSP_DRIVERS=m \
-            CONFIG_SKW_BSP_UCOM=m CONFIG_SKW_BSP_BOOT=m \
-            skw_extra_flags="$SKW_FLAGS" \
-            -j"$(nproc)" modules 2>&1 | tee "$OUTBOX/skw-build.log"
-          SKW_BSP_RC="${PIPESTATUS[0]}"
-          if [ -f "$SKW_ROOT/drivers/seekwaveplatform/skw_sdio.ko" ]; then
-            cp "$SKW_ROOT/drivers/seekwaveplatform/skw_sdio.ko" "$OUTBOX/modules/"
-          fi
-          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" \
-            -C "$RUNNER_TEMP/kernel" \
-            M="$SKW_ROOT/drivers/skwifi" \
-            CONFIG_WLAN_VENDOR_SEEKWAVE=m CONFIG_SKW_VENDOR=m \
-            PERL=perl \
-            skw_extra_flags="$SKW_FLAGS" \
-            skw_extra_symbols="$SKW_SYMS" \
-            -j"$(nproc)" modules 2>&1 | tee -a "$OUTBOX/skw-build.log"
-          SKW_WIFI_RC="${PIPESTATUS[0]}"
-          set -e
-          echo "skw_bsp exit code: $SKW_BSP_RC, skw_wifi exit code: $SKW_WIFI_RC"
-          if [ -f "$SKW_ROOT/drivers/skwifi/skw.ko" ]; then
-            cp "$SKW_ROOT/drivers/skwifi/skw.ko" "$OUTBOX/modules/"
-          fi
-
-          test "$SKW_BSP_RC" -eq 0 && test "$SKW_WIFI_RC" -eq 0 || exit 1
-          test -s "$OUTBOX/modules/skw_sdio.ko"
-          test -s "$OUTBOX/modules/skw.ko"
-          find "$MODOUT/lib/modules" -type f -name '*.ko' | sort | while read -r ko; do
-            cp "$ko" "$OUTBOX/modules/"
-          done
-          tar -C "$MODOUT" -czf "$OUTBOX/modules.tar.gz" lib/modules
-          find "$OUTBOX/modules" -type f -name '*.ko' | sort | while read -r ko; do
-            vm="$(modinfo -F vermagic "$ko" 2>/dev/null || echo 'unknown')"
-            printf '%s\t%s\t%s\n' "$(basename "$ko")" "$(stat -c '%s' "$ko")" "$vm"
-          done > "$OUTBOX/modules-list.txt"
-          cd "$OUTBOX"
-          sha256sum Image modules.tar.gz kernel.config Module.symvers > SHA256SUMS
-          ls -lh Image modules.tar.gz
-          echo "Built modules: $(wc -l < modules-list.txt)"
-          cat modules-list.txt
+          sudo apt-get install -y bc bison build-essential curl flex gperf libelf-dev libncurses-dev libssl-dev lzop python3 rsync xz-utils zlib1g-dev git kmod zip
+      - name: Build X9 kernel and modules
+        run: JOBS="$(nproc)" bash kernel/build.sh --raw
       - name: Upload kernel artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: x9-kernel-4.9-${{ github.run_id }}-${{ github.run_attempt }}
-          path: result/
+          path: output/result/
           if-no-files-found: warn
           retention-days: 7
