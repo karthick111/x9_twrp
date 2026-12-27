@@ -1,0 +1,45 @@
+name: X9 kernel 4.9.170 and TWRP flashable pair
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flashable:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential curl flex gperf libelf-dev libncurses-dev libssl-dev lzop python3 rsync xz-utils zlib1g-dev git kmod zip
+      - name: Fetch and verify X9 baseline and AOSP avbtool
+        working-directory: kernel
+        run: |
+          set -eo pipefail
+          curl -fsSL --retry 3 -o baseline.dat https://github.com/karthick111/x9_twrp/releases/download/x9-baseline-52152996086/x9-baseline-52152996086.dat
+          curl -fsSL --retry 3 'https://android.googlesource.com/platform/external/avb/+/0008bdd99e5fb385dfdc1d94c84e065eed271fc9/avbtool.py?format=TEXT' | base64 -d > avbtool.py
+          echo 'de48b076dd000a8d43df80808be4ac454fdddf186248e6dd85a6dc25e74b8fb4  avbtool.py' | sha256sum -c -
+          echo 'f10b56902ab7ce45345c5eea0388b821e56532f06fda7948d916cfd417861442  baseline.dat' | sha256sum -c -
+      - name: Build pinned lineage-20 kernel, modules and TWRP pair
+        run: |
+          JOBS="$(nproc)" bash kernel/build.sh
+      - name: Publish TEST and ROLLBACK
+        uses: actions/upload-artifact@v4
+        with:
+          name: X9-TWRP-pair-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/twrp/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Publish raw build separately
+        uses: actions/upload-artifact@v4
+        with:
+          name: X9-kernel-raw-${{ github.run_id }}-${{ github.run_attempt }}
+          path: output/result/
+          if-no-files-found: error
+          retention-days: 7
