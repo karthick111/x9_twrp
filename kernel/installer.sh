@@ -11,7 +11,9 @@ PROP=@PROP@
 MODS="@MODS@"
 VSIZE=281473024
 BSIZE=33554432
-STORE=/data/x9-k49-@ID@
+STORE=/data/x9-k49-v2-@ID@
+KNOWN=/data/x9-k49-known
+PREV=
 ORIG=$STORE/original
 BUSY=$STORE/writing
 RETRY=$STORE/rollback.img
@@ -30,10 +32,42 @@ x9_sha256() {
 matches() { [ -n "$2" ] && [ "$(x9_sha256 "$1")" = "$2" ]; }
 sized() { [ "$(stat -c %s "$1")" = "$2" ]; }
 modsum() {
+    if [ "$1" = base ] && [ -n "$PREV" ]; then
+        awk -v key="$2" '$2==key {print $1}' "$PREV"
+        return
+    fi
     case "$1/$2" in
 @SUMS@
         *) return 1 ;;
     esac
+}
+legacy_set() {
+    case "$1" in
+        21779933d346a1720ffff53a7569e6ef14d73417bc9bfc64b53033e4afc3a82a) echo "21779933d346a1720ffff53a7569e6ef14d73417bc9bfc64b53033e4afc3a82a c2f8cbd0104b8aa7b5c98517c94d1da7c7a2c8b73aaf773a9d9f8a279312021b 4fa1f9f5e062b3cb2fe2a1939cef858ccf67fae1c99eb23370d7821839098b1a d2f9597c248e9131e066ead87bdd416441502ad1800ed07411d995c2e4681e36 e962af78cba40b54e1ed5b4f149c96c7370aeb39b18eaa42200d8eff8bb8e5ef 34b9cb5404843e2ee3dce513bc604099ab4b5605bb140d112cc1ab619bc92a15 51a6f540033948c7dd194976bacc9ed079e3decc0ce4e6fa203e4d242fbb8947 1f33b64f5a0bf7f2547d2f9813cffc77f17bce9ce76c46bbbb4449f844c53a78 a857d01e269729b8c1fd69a9d90acc0a4c7a6bb98c5da9b4141fad7bd9ded9eb" ;;
+        a9e96eca12503b13598596c6a993b14c1326b87b6c9a2b02fa06f942e63384d1) echo "a9e96eca12503b13598596c6a993b14c1326b87b6c9a2b02fa06f942e63384d1 c2f8cbd0104b8aa7b5c98517c94d1da7c7a2c8b73aaf773a9d9f8a279312021b b5d945643a5cc83c690132c76cd3204f56b97225118f6aa8b4bdaf540a50c48d c45377a5251185ec4abfb8193db50556355cf18da6dca23d9dd1060c2d6ba357 e962af78cba40b54e1ed5b4f149c96c7370aeb39b18eaa42200d8eff8bb8e5ef 34b9cb5404843e2ee3dce513bc604099ab4b5605bb140d112cc1ab619bc92a15 51a6f540033948c7dd194976bacc9ed079e3decc0ce4e6fa203e4d242fbb8947 1f33b64f5a0bf7f2547d2f9813cffc77f17bce9ce76c46bbbb4449f844c53a78 a857d01e269729b8c1fd69a9d90acc0a4c7a6bb98c5da9b4141fad7bd9ded9eb" ;;
+        *) return 1 ;;
+    esac
+}
+select_previous() {
+    [ "$1" != "$BASE" ] || return 0
+    PREV=$RAM/previous
+    if legacy_set "$1" > "$RAM/digests"; then
+        awk -v names="boot.img $MODS" '{split(names,n); for(i=1;i<=NF;i++) print $i,n[i]}' "$RAM/digests" > "$PREV" || return 1
+    else
+        [ -f "$KNOWN/$1" ] && [ ! -L "$KNOWN/$1" ] &&
+            cp "$KNOWN/$1" "$PREV" || return 1
+    fi
+    [ "$(modsum base boot.img)" = "$1" ] || return 1
+    BASE=$1
+}
+stage_rollback() {
+    if [ -n "$PREV" ]; then
+        matches "$ORIG/boot.img" "$BASE" && modules_ok "$ORIG/modules" base || return 1
+        mkdir "$RAM/payload" && cp "$ORIG/boot.img" "$RAM/payload/" || return 1
+        for m in $MODS; do cp "$ORIG/modules/$m" "$RAM/payload/" || return 1; done
+    else
+        unzip -o -d "$RAM" "$ZIP" 'payload/*' >/dev/null || return 1
+    fi
 }
 modules_ok() {
     for file in $MODS; do
@@ -152,6 +186,7 @@ prepare_vendor() {
         mkdir "$WORK/backup" "$WORK/backup/modules" || fail "Backup directory"
         dd if="$BOOT" of="$WORK/backup/boot.img" bs=1048576 || fail "Boot backup"
         matches "$WORK/backup/boot.img" "$BASE" || fail "Boot backup checksum"
+        echo "$BASE" > "$WORK/backup/boot.sha" || fail "Boot digest"
         for file in $MODS; do
             cp "$D/$file" "$WORK/backup/modules/$file" || fail "Module backup"
         done
@@ -184,6 +219,7 @@ prepare_vendor() {
             mv "$ORIG" "$STORE/previous" || fail "Cannot preserve old backup"
         fi
         cp -a "$WORK/backup" "$ORIG" || fail "Cannot finalize backup"
+        [ "$(cat "$ORIG/boot.sha")" = "$BASE" ] || fail "Snapshot digest readback"
         sync
         matches "$ORIG/vendor.img" "$BEFORE" && matches "$ORIG/boot.img" "$BASE" && modules_ok "$ORIG/modules" base || fail "Snapshot readback"
     fi
@@ -221,13 +257,26 @@ trap finish EXIT
 trap 'exit 1' HUP INT TERM
 RAM=$(mktemp -d /tmp/x9payload.XXXXXX) || fail "Cannot stage payload"
 CURRENT=$(x9_sha256 "$BOOT") || fail "Cannot hash Android boot"
+[ ! -L "$KNOWN" ] && mkdir -p "$KNOWN" || fail "Cannot open kernel records"
 if [ "$MODE" = test ]; then
+    [ "$CURRENT" != "$TEST" ] || fail "This kernel is already installed"
+    for marker in /data/x9-k49-*/writing; do
+        [ ! -e "$marker" ] || fail "Interrupted install. Use the matching rollback first."
+    done
+    select_previous "$CURRENT" || fail "Unrecognized X9 boot image"
     FROM=base
     TO=test
     TARGET=$TEST
-    [ ! -e "$BUSY" ] && [ "$CURRENT" = "$BASE" ] || fail "Requires working baseline. Check rollback first."
     NEED=635000
 else
+    if [ -d "$ORIG" ]; then
+        prior=$(cat "$ORIG/boot.sha") || fail "Missing previous boot digest"
+        [ "${#prior}" = 64 ] || fail "Invalid previous digest"
+        case "$prior" in *[!a-f0-9]*) fail "Invalid previous digest" ;; esac
+        select_previous "$prior" || fail "Unknown saved build"
+    else
+        say "No saved snapshot. Using packaged X9 baseline."
+    fi
     FROM=test
     TO=base
     TARGET=$BASE
@@ -244,7 +293,7 @@ if [ "$MODE" = rollback ] && [ -f "$BUSY" ]; then
             saved=$(cat "$RETRY.sha") || fail "No rollback digest"
             matches "$RETRY" "$saved" && fscheck "$RETRY" || fail "Invalid rollback snapshot"
             WORK=$(mktemp -d "/tmp/x9stage.XXXXXX") || fail "Cannot stage rollback boot"
-            unzip -o -d "$RAM" "$ZIP" payload/boot.img >/dev/null &&
+            stage_rollback &&
                 matches "$RAM/payload/boot.img" "$BASE" || fail "Rollback boot verification"
             blockdev --setrw "$VENDOR" && write_checked "$RETRY" "$VENDOR" "$saved" &&
                 write_checked "$RAM/payload/boot.img" "$BOOT" "$BASE" &&
@@ -264,7 +313,11 @@ free=$(df -k /data | awk 'END {print $4}')
 WORK=$(mktemp -d "/tmp/x9stage.XXXXXX") || fail "Cannot stage files"
 mkdir "$WORK/fs" || fail "Cannot create staging directory"
 say "Verifying boot and eight modules..."
-unzip -o -d "$RAM" "$ZIP" 'payload/*' >/dev/null || fail "ZIP extraction failed"
+if [ "$MODE" = rollback ]; then
+    stage_rollback || fail "Cannot load previous kernel"
+else
+    unzip -o -d "$RAM" "$ZIP" 'payload/*' >/dev/null || fail "ZIP extraction failed"
+fi
 sized "$RAM/payload/boot.img" "$BSIZE" && matches "$RAM/payload/boot.img" "$TARGET" &&
     modules_ok "$RAM/payload" "$TO" || fail "Bad installer payload"
 fscheck "$VENDOR" || fail "Original vendor ext4 check failed. See /tmp/x9-k49-e2fsck.log"
@@ -285,6 +338,14 @@ fi
 vendor_idle && matches "$VENDOR" "$BEFORE" && matches "$BOOT" "$CURRENT" &&
     matches "$RECOVERY" "$REC" || fail "Partitions changed during staging"
 if [ "$1" = x9check ]; then say "Staging verified. No partition writes."; exit 0; fi
+if [ "$MODE" = test ]; then
+    record=$(mktemp "$KNOWN/new.XXXXXX") || fail "Cannot stage kernel record"
+    echo "$TEST boot.img" > "$record" || fail "Boot record"
+    for m in $MODS; do
+        echo "$(modsum test "$m") $m" >> "$record" || fail "Module record"
+    done
+    mv -f "$record" "$KNOWN/$TEST" || fail "Save kernel record"
+fi
 blockdev --setrw "$VENDOR" && [ "$(blockdev --getro "$VENDOR")" = 0 ] || fail "Cannot unlock vendor for writing"
 [ "$(blockdev --getro "$BOOT")" = 0 ] || fail "Boot is read-only"
 say "Writing vendor, then Android boot. Keep power connected."

@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory() as tmp:
     avb('verify_image','--image',str(img))
     test['boot.img'] = img.read_bytes()
 require(len(test['boot.img'])==len(boot),'boot size')
-tag = sha(b''.join(test[n] for n in ['boot.img']+mods))[:16]
+tag = sha(b'x9-v2\0' + b''.join(test[n] for n in ['boot.img']+mods))[:16]
 sums = '\n'.join(f'        {k}/{n}) echo {sha(d[n])} ;;' for k,d in [('test',test),('base',base)] for n in mods)
 values = dict(ID=tag,BASE=sha(boot),TEST=sha(test['boot.img']),MODS=' '.join(mods),SUMS=sums,
     REC='bed5faa9d1cbae8cd2c8224a19e5327799a6c2406572053ad355c87d9d179d42',
