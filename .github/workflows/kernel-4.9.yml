@@ -29,8 +29,8 @@ jobs:
       - name: Clone kernel and SeekWave driver sources
         run: |
           set -eo pipefail
-          git clone --depth=1 -b lineage-20 \
-            https://github.com/lineage-on-allwinner/android_kernel_allwinner_4.9.git \
+          git clone --depth=1 -b lineage-17.1 \
+            https://github.com/karthick111/android_kernel_allwinner_4.9.git \
             "$RUNNER_TEMP/kernel"
           git clone --depth=1 -b master \
             https://github.com/daeiron/ea6x21qx_driver.git \
