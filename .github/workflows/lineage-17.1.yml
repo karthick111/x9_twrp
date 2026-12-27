@@ -74,6 +74,20 @@ jobs:
           cp "$OUT/boot.img" "$OUT/vbmeta.img" "$OUTBOX/" || true
           cd "$OUTBOX"
           sha256sum * > SHA256SUMS || true
+      - name: Upload build artifacts to Google Drive
+        if: success() && env.RCLONE_CONF_B64 != ''
+        env:
+          RCLONE_CONF_B64: ${{ secrets.RCLONE_CONF_B64 }}
+          GDRIVE_DEST: ${{ secrets.GDRIVE_DEST }}
+        run: |
+          set -eo pipefail
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          mkdir -p "$HOME/.config/rclone"
+          echo "$RCLONE_CONF_B64" | base64 -d > "$HOME/.config/rclone/rclone.conf"
+          DEST="${GDRIVE_DEST:-gdrive:X9_Builds/lineage-17.1}/${{ github.run_id }}-${{ github.run_attempt }}"
+          rclone copy "$OUTBOX/" "$DEST" --progress
+          echo "Uploaded to $DEST"
+          rm -f "$HOME/.config/rclone/rclone.conf"
       - name: Upload build artifacts and logs
         if: always()
         uses: actions/upload-artifact@v4
