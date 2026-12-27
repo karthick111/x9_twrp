@@ -1,6 +1,12 @@
 name: X9 Kernel 4.9.170 build
 on:
   workflow_dispatch:
+    inputs:
+      kernel_branch:
+        description: 'Kernel branch to build'
+        required: false
+        default: 'lineage-17.1'
+        type: string
 
 permissions:
   contents: read
@@ -29,7 +35,7 @@ jobs:
       - name: Clone kernel and SeekWave driver sources
         run: |
           set -eo pipefail
-          git clone --depth=1 -b lineage-17.1 \
+          git clone --depth=1 -b "${{ inputs.kernel_branch || 'lineage-17.1' }}" \
             https://github.com/karthick111/android_kernel_allwinner_4.9.git \
             "$RUNNER_TEMP/kernel"
           git clone --depth=1 -b master \
