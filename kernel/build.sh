@@ -13,8 +13,10 @@ fetch_source() {
   git init -q "$RUNNER_TEMP/$1"
   git -C "$RUNNER_TEMP/$1" fetch --depth=1 "https://github.com/$2.git" "$3"
   git -C "$RUNNER_TEMP/$1" checkout -q --detach FETCH_HEAD
-  test "$(git -C "$RUNNER_TEMP/$1" rev-parse HEAD)" = "$3"
-  echo "$2 $3" >> "$OUTBOX/sources.txt"
+  local revision
+  revision=$(git -C "$RUNNER_TEMP/$1" rev-parse HEAD)
+  if [[ $3 != refs/heads/* ]]; then test "$revision" = "$3"; fi
+  echo "$2 $3 $revision" | tee -a "$OUTBOX/sources.txt"
 }
 mkdir -p "$OUTBOX" "$RUNNER_TEMP/tc"
 
@@ -23,9 +25,25 @@ curl -fsSL -o "$RUNNER_TEMP/tc/gcc.tar.xz" \
 ls -lh "$RUNNER_TEMP/tc/gcc.tar.xz"
 tar -xf "$RUNNER_TEMP/tc/gcc.tar.xz" -C "$RUNNER_TEMP/tc"
 set -eo pipefail
-fetch_source kernel lineage-on-allwinner/android_kernel_allwinner_4.9 ce0c8395b269a6748a10f4917a0e1d06bd4978d0
+KERNEL_SOURCE=${KERNEL_SOURCE:-karthick111/lineage-17.1}
+MALI_FLAGS=()
+case "$KERNEL_SOURCE" in
+  karthick111/lineage-17.1)
+    fetch_source kernel karthick111/android_kernel_allwinner_4.9 refs/heads/lineage-17.1
+    # The fork already carries Cupid VSYNC. Bifrost is an external module.
+    MALI_ROOT="$RUNNER_TEMP/kernel/modules/gpu/mali-bifrost/driver"
+    MALI_DIR="$MALI_ROOT/drivers/gpu/arm/midgard"
+    MALI_FLAGS=("EXTRA_CFLAGS=-I$MALI_ROOT/include")
+    ;;
+  lineage-on-allwinner/lineage-20)
+    fetch_source kernel lineage-on-allwinner/android_kernel_allwinner_4.9 ce0c8395b269a6748a10f4917a0e1d06bd4978d0
+    git -C "$RUNNER_TEMP/kernel" apply --whitespace=error "$KIT/disp-vsync.patch"
+    MALI_DIR="$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard"
+    ;;
+  *) echo "Unsupported kernel source" >&2; exit 1 ;;
+esac
+test -d "$MALI_DIR"
 fetch_source ea6x21qx daeiron/ea6x21qx_driver f32e36d1605fa4372cbe3e811d1707a9576f8e33
-git -C "$RUNNER_TEMP/kernel" apply --whitespace=error "$KIT/disp-vsync.patch"
 git -C "$RUNNER_TEMP/ea6x21qx" apply --whitespace=error "$KIT/seekwave-sunxi.patch"
 set -eo pipefail
 cd "$RUNNER_TEMP/kernel"
@@ -44,7 +62,9 @@ if t in s and "default y" not in s.split(t, 1)[1].split("\n\n", 1)[0]:
     print("Enabled CFG80211_WEXT_EXPORT default y")
 '
 make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" olddefconfig
-grep -qx CONFIG_MALI_REAL_HW=y .config
+if [[ $KERNEL_SOURCE == lineage-on-allwinner/lineage-20 ]]; then
+  grep -qx CONFIG_MALI_REAL_HW=y .config
+fi
 grep -qx CONFIG_CFG80211_WEXT_EXPORT=y .config
 make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" -j"${JOBS:-4}" Image modules 2>&1 | tee "$OUTBOX/build.log"
 cp arch/arm64/boot/Image "$OUTBOX/Image"
@@ -63,16 +83,14 @@ echo "=== Building mali_kbase.ko (r20p0-01rel0, platform=sunxi) ==="
 set +e
 make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" \
   -C "$RUNNER_TEMP/kernel" \
-  M="$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard" \
+  M="$MALI_DIR" "${MALI_FLAGS[@]}" \
   CONFIG_MALI_MIDGARD=m \
   CONFIG_MALI_PLATFORM_NAME=sunxi \
   -j"${JOBS:-4}" modules 2>&1 | tee "$OUTBOX/mali-build.log"
 MALI_RC="${PIPESTATUS[0]}"
 set -e
 echo "mali_kbase exit code: $MALI_RC"
-if [ -f "$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard/mali_kbase.ko" ]; then
-  cp "$RUNNER_TEMP/kernel/drivers/gpu/arm/midgard/mali_kbase.ko" "$OUTBOX/modules/"
-fi
+cp "$MALI_DIR/mali_kbase.ko" "$OUTBOX/modules/"
 
 echo "=== Building SeekWave skw_sdio.ko + skw.ko (daeiron/ea6x21qx_driver) ==="
 SKW_ROOT="$RUNNER_TEMP/ea6x21qx"

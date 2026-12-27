@@ -1,6 +1,14 @@
 name: X9 kernel 4.9.170 and TWRP flashable pair
 on:
   workflow_dispatch:
+    inputs:
+      kernel_source:
+        description: Kernel source for TEST (ROLLBACK always restores 52152996086)
+        type: choice
+        default: karthick111/lineage-17.1
+        options:
+          - karthick111/lineage-17.1
+          - lineage-on-allwinner/lineage-20
 
 permissions:
   contents: read
@@ -25,9 +33,12 @@ jobs:
           curl -fsSL --retry 3 'https://android.googlesource.com/platform/external/avb/+/0008bdd99e5fb385dfdc1d94c84e065eed271fc9/avbtool.py?format=TEXT' | base64 -d > avbtool.py
           echo 'de48b076dd000a8d43df80808be4ac454fdddf186248e6dd85a6dc25e74b8fb4  avbtool.py' | sha256sum -c -
           echo 'f10b56902ab7ce45345c5eea0388b821e56532f06fda7948d916cfd417861442  baseline.dat' | sha256sum -c -
-      - name: Build pinned lineage-20 kernel, modules and TWRP pair
+      - name: Build selected kernel, modules and TWRP pair
+        env:
+          KERNEL_SOURCE: ${{ inputs.kernel_source }}
         run: |
           JOBS="$(nproc)" bash kernel/build.sh
+          cat output/result/sources.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Publish TEST and ROLLBACK
         uses: actions/upload-artifact@v4
         with:
