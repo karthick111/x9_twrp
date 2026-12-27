@@ -77,6 +77,7 @@ jobs:
           make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" \
             -C "$RUNNER_TEMP/kernel" \
             M="$MALI_DIR" \
+            EXTRA_CFLAGS="-I$MALI_DIR/../../../../include" \
             CONFIG_MALI_MIDGARD=m \
             CONFIG_MALI_PLATFORM_NAME=sunxi \
             -j"$(nproc)" modules 2>&1 | tee "$OUTBOX/mali-build.log"
