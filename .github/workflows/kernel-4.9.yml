@@ -35,6 +35,8 @@ jobs:
           git clone --depth=1 -b master \
             https://github.com/daeiron/ea6x21qx_driver.git \
             "$RUNNER_TEMP/ea6x21qx"
+          git -C "$RUNNER_TEMP/kernel" apply --whitespace=error "$GITHUB_WORKSPACE/kernel/disp-vsync.patch"
+          git -C "$RUNNER_TEMP/ea6x21qx" apply --whitespace=error "$GITHUB_WORKSPACE/kernel/seekwave-sunxi.patch"
       - name: Build Image, core modules, mali_kbase, and SeekWave
         run: |
           set -eo pipefail
@@ -87,11 +89,6 @@ jobs:
           # Linux 4.9 cfg80211_ch_switch_notify takes 2 arguments (dev, chandef)
           sed -i 's/cfg80211_ch_switch_notify(iface->ndev, &chan_def, 0, 1);/cfg80211_ch_switch_notify(iface->ndev, \&chan_def);/' \
             "$SKW_ROOT/drivers/skwifi/skw_msg.c"
-          # Stub Amlogic-only power/reinit helpers for Allwinner sun50iw9
-          sed -i 's/extern int extern_wifi_set_enable(int is_on);/static inline int extern_wifi_set_enable(int is_on) { (void)is_on; return 0; }/' \
-            "$SKW_ROOT/drivers/seekwaveplatform/sdio/skw_sdio_main.c"
-          sed -i 's/extern void sdio_reinit(void);/static inline void sdio_reinit(void) {}/' \
-            "$SKW_ROOT/drivers/seekwaveplatform/sdio/skw_sdio_main.c"
           SKW_INC="$SKW_ROOT/include/linux/platform_data"
           SKW_SYMS="$SKW_ROOT/drivers/seekwaveplatform/Module.symvers"
           SKW_FLAGS="-I$SKW_INC -I$SKW_ROOT/drivers/skwifi -include $SKW_INC/skw6160_config.h"
@@ -122,6 +119,9 @@ jobs:
             cp "$SKW_ROOT/drivers/skwifi/skw.ko" "$OUTBOX/modules/"
           fi
 
+          test "$SKW_BSP_RC" -eq 0 && test "$SKW_WIFI_RC" -eq 0 || exit 1
+          test -s "$OUTBOX/modules/skw_sdio.ko"
+          test -s "$OUTBOX/modules/skw.ko"
           find "$MODOUT/lib/modules" -type f -name '*.ko' | sort | while read -r ko; do
             cp "$ko" "$OUTBOX/modules/"
           done

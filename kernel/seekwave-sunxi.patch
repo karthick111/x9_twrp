@@ -1,0 +1,56 @@
+--- a/drivers/seekwaveplatform/sdio/skw_sdio_main.c
++++ b/drivers/seekwaveplatform/sdio/skw_sdio_main.c
+@@ -73,8 +73,9 @@
+ extern struct debug_vars debug_infos;
+ static int skw_sdio_reg_reset(void);
+ static int skw_sdio_reg_reset_cp(void);
+-extern int extern_wifi_set_enable(int is_on);
+-extern void sdio_reinit(void);
++extern void sunxi_wlan_set_power(bool on_off);
++extern int sunxi_wlan_get_bus_index(void);
++extern void sunxi_mmc_rescan_card(unsigned int id);
+ extern void set_wifi_power(int ch);
+ 
+ struct skw_sdio_data_t *skw_sdio_get_data(void)
+@@ -1734,18 +1735,20 @@
+ static int __init skw_sdio_io_init(void)
+ {
+ 	struct skw_sdio_data_t *skw_sdio;
++	int bus = sunxi_wlan_get_bus_index();
++
++	if (bus < 0)
++		return bus;
+ 
+ 	memset(&debug_infos, 0, sizeof(struct debug_vars));
+ 	skw_sdio_debugfs_init();
+ 	skw_sdio_log_level_init();
+-	extern_wifi_set_enable(0);
+-	mdelay(200);
+-	extern_wifi_set_enable(1);
+-	mdelay(80);
+-	skw_sdio_info("reinit");
+-	//skw_sdio->sdio_dev_host->card=NULL;
+-	sdio_reinit();
+-	mdelay(20);
++	sunxi_wlan_set_power(false);
++	msleep(200);
++	sunxi_wlan_set_power(true);
++	msleep(100);
++	sunxi_mmc_rescan_card(bus);
++	msleep(20);
+ 
+ 	//skw_chip_set_power(1);
+ 	skw_sdio = kzalloc(sizeof(struct skw_sdio_data_t), GFP_KERNEL);
+@@ -1809,9 +1812,9 @@
+ 	if (SKW_CARD_ONLINE(skw_sdio)) {
+ 		skw_sdio_remove_card();
+ 	}
+-	extern_wifi_set_enable(0);
+-	mdelay(100);
+-	extern_wifi_set_enable(1);
++	sunxi_wlan_set_power(false);
++	msleep(100);
++	sunxi_wlan_set_power(true);
+ 	mdelay(200);
+ 	cancel_delayed_work_sync(&skw_sdio->skw_except_work);
+ 	mutex_destroy(&skw_sdio->transfer_mutex);
