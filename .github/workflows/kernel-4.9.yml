@@ -54,12 +54,14 @@ jobs:
               print("Enabled CFG80211_WEXT_EXPORT default y")
           '
           make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" olddefconfig
-          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" -j"$(nproc)" Image modules 2>&1 | tee "$OUTBOX/build.log"
+          make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" -j"$(nproc)" Image dtbs modules 2>&1 | tee "$OUTBOX/build.log"
           cp arch/arm64/boot/Image "$OUTBOX/Image"
           cp .config "$OUTBOX/kernel.config"
           cp Module.symvers "$OUTBOX/Module.symvers" || true
           rm -rf "$MODOUT"
-          mkdir -p "$MODOUT" "$OUTBOX/modules"
+          mkdir -p "$MODOUT" "$OUTBOX/modules" "$OUTBOX/dtbs"
+          find arch/arm64/boot/dts/sunxi -type f -name '*.dtb' -exec cp {} "$OUTBOX/dtbs/" \; 2>/dev/null || true
+          ls -lh "$OUTBOX/dtbs/" > "$OUTBOX/dtbs-list.txt" || true
           make ARCH=arm64 CROSS_COMPILE="$TC" LOCALVERSION="" INSTALL_MOD_PATH="$MODOUT" modules_install 2>&1 | tee -a "$OUTBOX/build.log"
 
           echo "=== Building mali_kbase.ko (r20p0-01rel0, platform=sunxi) ==="
