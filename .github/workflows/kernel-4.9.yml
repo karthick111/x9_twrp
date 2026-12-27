@@ -35,7 +35,6 @@ jobs:
           git clone --depth=1 -b master \
             https://github.com/daeiron/ea6x21qx_driver.git \
             "$RUNNER_TEMP/ea6x21qx"
-          git -C "$RUNNER_TEMP/kernel" apply --whitespace=error "$GITHUB_WORKSPACE/kernel/disp-vsync.patch"
           git -C "$RUNNER_TEMP/ea6x21qx" apply --whitespace=error "$GITHUB_WORKSPACE/kernel/seekwave-sunxi.patch"
       - name: Build Image, core modules, mali_kbase, and SeekWave
         run: |
