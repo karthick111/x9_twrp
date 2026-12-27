@@ -82,6 +82,11 @@ jobs:
           # Linux 4.9 cfg80211_ch_switch_notify takes 2 arguments (dev, chandef)
           sed -i 's/cfg80211_ch_switch_notify(iface->ndev, &chan_def, 0, 1);/cfg80211_ch_switch_notify(iface->ndev, \&chan_def);/' \
             "$SKW_ROOT/drivers/skwifi/skw_msg.c"
+          # Stub Amlogic-only power/reinit helpers for Allwinner sun50iw9
+          sed -i 's/extern int extern_wifi_set_enable(int is_on);/static inline int extern_wifi_set_enable(int is_on) { (void)is_on; return 0; }/' \
+            "$SKW_ROOT/drivers/seekwaveplatform/sdio/skw_sdio_main.c"
+          sed -i 's/extern void sdio_reinit(void);/static inline void sdio_reinit(void) {}/' \
+            "$SKW_ROOT/drivers/seekwaveplatform/sdio/skw_sdio_main.c"
           SKW_INC="$SKW_ROOT/include/linux/platform_data"
           SKW_SYMS="$SKW_ROOT/drivers/seekwaveplatform/Module.symvers"
           SKW_FLAGS="-I$SKW_INC -I$SKW_ROOT/drivers/skwifi -include $SKW_INC/skw6160_config.h"
