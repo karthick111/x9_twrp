@@ -93,7 +93,7 @@ jobs:
           fi
           source build/envsetup.sh
           lunch lineage_eros_p1-userdebug
-          timeout -k 10 5h mka bacon -j4 2>&1 | tee "$OUTBOX/build.log"
+          timeout -k 10 5h bash -c 'source build/envsetup.sh && lunch lineage_eros_p1-userdebug && mka bacon -j4' 2>&1 | tee "$OUTBOX/build.log"
       - name: Save ccache to Google Drive
         if: always() && env.RCLONE_CONF_B64 != ''
         env:
