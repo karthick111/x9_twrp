@@ -75,6 +75,32 @@ mka bacon -j$(nproc)
 ```
 The output zip will be in `out/target/product/eros-p1/lineage-17.1-*-eros_p1.zip`.
 
+### SSH into a failed GitHub Actions build
+
+The TWRP workflow supports an interactive SSH session on the same hosted runner,
+so a failed build can be inspected and continued without syncing again during
+that run. Add an SSH public key to your GitHub account first, then dispatch
+`.github/workflows/x9-twrp.yml` with `ssh_debug` enabled if you want to inspect
+the workspace before the build starts.
+
+If the build fails, the workflow automatically opens an SSH session for up to
+60 minutes. The connection details appear in the job log and Checks summary.
+Connect using the printed command, repair the workspace, and rerun the build
+from the shell, for example:
+
+```bash
+cd "$GITHUB_WORKSPACE/android"
+source build/envsetup.sh
+lunch twrp_x9-eng
+m -j2 recoveryimage 2>&1 | tee "$GITHUB_WORKSPACE/result/build-resumed.log"
+touch "$GITHUB_WORKSPACE/continue"
+```
+
+The runner is disposable: canceling or finishing the job destroys it, so this
+keeps state only within the current workflow run. The SSH session is restricted
+to the GitHub account that dispatched or reran the workflow; cancel the run when
+you are done to avoid consuming runner time.
+
 ---
 
 ## Method B: Quick LineageOS 17.1 via GSI (Zero Build Time)
