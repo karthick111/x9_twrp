@@ -114,16 +114,18 @@ jobs:
             cp "$cfg" "$OUTBOX/kernel.config"
           fi
       - name: Stage build artifacts
-        if: success()
+        if: always()
         run: |
           set -eo pipefail
           OUT="$TREE/out/target/product/eros-p1"
-          mv "$OUT"/lineage-17.1-*.zip "$OUTBOX/"
-          cp "$OUT/boot.img" "$OUT/vbmeta.img" "$OUTBOX/" || true
+          if compgen -G "$OUT/lineage-17.1-*.zip" >/dev/null; then
+            mv "$OUT"/lineage-17.1-*.zip "$OUTBOX/"
+          fi
+          cp "$OUT/boot.img" "$OUT/vbmeta.img" "$OUTBOX/" 2>/dev/null || true
           cd "$OUTBOX"
-          sha256sum * > SHA256SUMS
+          if compgen -G '*' >/dev/null; then sha256sum * > SHA256SUMS; fi
       - name: Upload build artifacts to Google Drive
-        if: success() && env.RCLONE_CONF_B64 != ''
+        if: always() && env.RCLONE_CONF_B64 != ''
         env:
           RCLONE_CONF_B64: ${{ secrets.RCLONE_CONF_B64 }}
           GDRIVE_DEST: ${{ secrets.GDRIVE_DEST }}
