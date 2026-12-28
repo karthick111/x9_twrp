@@ -36,9 +36,9 @@ jobs:
             sudo apt-get clean
           fi
           df -h /
-          # Keep the runner's active swap and top it up to 12 GiB.
+          # Keep the runner's active swap and top it up to 8 GiB.
           swap_mib=$(awk '/^SwapTotal:/ { print int(($2 + 1023) / 1024) }' /proc/meminfo)
-          extra_mib=$((12288 - swap_mib))
+          extra_mib=$((8192 - swap_mib))
           if (( extra_mib > 0 )); then
             swap_path=$(sudo mktemp /x9-swap.XXXXXXXX)
             sudo dd if=/dev/zero of="$swap_path" bs=1M count="$extra_mib" status=none
@@ -48,7 +48,7 @@ jobs:
           swapon --show
           free -h
           sudo apt-get update
-          sudo apt-get install -y repo bc bison build-essential ccache curl flex git-lfs \
+          sudo apt-get install -y repo bc bison build-essential curl flex git-lfs \
             gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev \
             libelf-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev \
             libssl-dev libxml2 libxml2-utils lzop pngcrush python2 python3 \
@@ -90,41 +90,11 @@ jobs:
           git lfs install
           git -C external/chromium-webview/prebuilt/arm lfs pull
           df -h .
-      - name: Restore ccache from Google Drive
-        if: env.RCLONE_CONF_B64 != ''
-        env:
-          RCLONE_CONF_B64: ${{ secrets.RCLONE_CONF_B64 }}
-          GDRIVE_DEST: ${{ secrets.GDRIVE_DEST }}
-        run: |
-          set -eo pipefail
-          curl -fsSL https://rclone.org/install.sh | sudo bash
-          sudo apt-get install -y zstd
-          mkdir -p "$HOME/.config/rclone" "$HOME/ccache"
-          echo "$RCLONE_CONF_B64" | base64 -d > "$HOME/.config/rclone/rclone.conf"
-          DEST="${GDRIVE_DEST:-gdrive:X9_Builds/lineage-17.1}/ccache.tar.zst"
-          if rclone copyto "$DEST" "$RUNNER_TEMP/ccache.tar.zst" 2>/dev/null; then
-            tar --zstd -xf "$RUNNER_TEMP/ccache.tar.zst" -C "$HOME" || true
-            rm -f "$RUNNER_TEMP/ccache.tar.zst"
-            echo "Restored ccache from $DEST"
-          else
-            echo "No existing ccache archive found at $DEST"
-          fi
-          rm -f "$HOME/.config/rclone/rclone.conf"
       - name: Build LineageOS 17.1 Android TV
-        env:
-          RCLONE_CONF_B64: ${{ secrets.RCLONE_CONF_B64 }}
         run: |
           set -eo pipefail
           cd "$TREE"
-          if [ -n "$RCLONE_CONF_B64" ]; then
-            export USE_CCACHE=1
-            export CCACHE_EXEC=/usr/bin/ccache
-            export CCACHE_DIR="$HOME/ccache"
-            ccache -M 10G
-          else
-            export USE_CCACHE=0
-          fi
-          timeout -k 10 5h bash -c 'source build/envsetup.sh && lunch lineage_eros_p1-userdebug && mka bacon -j4' 2>&1 | tee "$OUTBOX/build.log"
+          timeout -k 10 5h bash "$GITHUB_WORKSPACE/ci/build-rom.sh" 2>&1 | tee "$OUTBOX/build.log"
           out=out/target/product/eros-p1
           test -s "$out/boot.img"
           compgen -G "$out/lineage-17.1-*.zip" >/dev/null
@@ -142,31 +112,15 @@ jobs:
             done
             cp "$cfg" "$OUTBOX/kernel.config"
           fi
-      - name: Save ccache to Google Drive
-        if: always() && env.RCLONE_CONF_B64 != ''
-        env:
-          RCLONE_CONF_B64: ${{ secrets.RCLONE_CONF_B64 }}
-          GDRIVE_DEST: ${{ secrets.GDRIVE_DEST }}
-        run: |
-          set -eo pipefail
-          if [ ! -d "$HOME/ccache" ]; then exit 0; fi
-          ccache -s || true
-          mkdir -p "$HOME/.config/rclone"
-          echo "$RCLONE_CONF_B64" | base64 -d > "$HOME/.config/rclone/rclone.conf"
-          DEST="${GDRIVE_DEST:-gdrive:X9_Builds/lineage-17.1}/ccache.tar.zst"
-          tar --zstd -cf "$RUNNER_TEMP/ccache.tar.zst" -C "$HOME" ccache
-          rclone copyto "$RUNNER_TEMP/ccache.tar.zst" "$DEST"
-          rm -f "$RUNNER_TEMP/ccache.tar.zst" "$HOME/.config/rclone/rclone.conf"
-          echo "Saved ccache to $DEST"
       - name: Stage build artifacts
         if: success()
         run: |
           set -eo pipefail
           OUT="$TREE/out/target/product/eros-p1"
-          cp "$OUT"/lineage-17.1-*.zip "$OUTBOX/" || true
+          mv "$OUT"/lineage-17.1-*.zip "$OUTBOX/"
           cp "$OUT/boot.img" "$OUT/vbmeta.img" "$OUTBOX/" || true
           cd "$OUTBOX"
-          sha256sum * > SHA256SUMS || true
+          sha256sum * > SHA256SUMS
       - name: Upload build artifacts to Google Drive
         if: success() && env.RCLONE_CONF_B64 != ''
         env:
