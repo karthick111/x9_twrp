@@ -1,6 +1,11 @@
 name: X9 kernel 4.9.170 and TWRP flashable pair
 on:
   workflow_dispatch:
+    inputs:
+      kernel_branch:
+        description: Kernel branch to build
+        required: true
+        default: clean/lineage-17.1
 
 permissions:
   contents: read
@@ -27,7 +32,7 @@ jobs:
           echo 'f10b56902ab7ce45345c5eea0388b821e56532f06fda7948d916cfd417861442  baseline.dat' | sha256sum -c -
       - name: Build lineage-17.1 kernel, modules and TWRP pair
         run: |
-          JOBS="$(nproc)" bash kernel/build.sh
+          KERNEL_BRANCH="${{ inputs.kernel_branch }}" JOBS="$(nproc)" bash kernel/build.sh
           cat output/result/sources.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Publish TEST and ROLLBACK
         uses: actions/upload-artifact@v4

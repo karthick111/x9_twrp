@@ -15,9 +15,11 @@ curl -fsSL -o "$RUNNER_TEMP/tc/gcc.tar.xz" \
   "https://github.com/YuzukiHD/sunxi-bsp-toolchains/releases/download/1.0.0/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu.tar.xz"
 ls -lh "$RUNNER_TEMP/tc/gcc.tar.xz"
 tar -xf "$RUNNER_TEMP/tc/gcc.tar.xz" -C "$RUNNER_TEMP/tc"
-git clone --depth=1 --branch lineage-17.1 https://github.com/karthick111/android_kernel_allwinner_4.9.git "$RUNNER_TEMP/kernel"
+KERNEL_REPO=${KERNEL_REPO:-https://github.com/karthick111/android_kernel_allwinner_4.9.git}
+KERNEL_BRANCH=${KERNEL_BRANCH:-lineage-17.1}
+git clone --depth=1 --branch "$KERNEL_BRANCH" "$KERNEL_REPO" "$RUNNER_TEMP/kernel"
 cd "$RUNNER_TEMP/kernel"
-echo "karthick111/android_kernel_allwinner_4.9 lineage-17.1 $(git rev-parse HEAD)" | tee "$OUTBOX/sources.txt"
+echo "$KERNEL_REPO $KERNEL_BRANCH $(git rev-parse HEAD)" | tee "$OUTBOX/sources.txt"
 export CROSS_COMPILE="$RUNNER_TEMP/tc/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu/bin/aarch64-linux-gnu-"
 X9_OUT="$OUTBOX" bash scripts/build-x9.sh
 git diff --exit-code HEAD --
