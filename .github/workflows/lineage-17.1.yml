@@ -1,6 +1,15 @@
 name: X9 LineageOS 17.1 build
 on:
   workflow_dispatch:
+    inputs:
+      source_branch:
+        description: X9 device and vendor branch (staging also builds kernel and Wi-Fi wrapper)
+        type: choice
+        options:
+          - staging/lineage-17.1
+          - lineage-17.1
+        default: staging/lineage-17.1
+        required: true
 
 permissions:
   contents: read
@@ -10,6 +19,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     env:
+      X9_BRANCH: ${{ inputs.source_branch }}
       TREE: ${{ github.workspace }}/lineage
       OUTBOX: ${{ github.workspace }}/result
       ALLOW_MISSING_DEPENDENCIES: "true"
@@ -52,8 +62,31 @@ jobs:
           cd "$TREE"
           mkdir -p .repo/local_manifests
           repo init --depth=1 --no-clone-bundle -u https://github.com/LineageOS/android.git -b lineage-17.1
-          python3 -c 'import pathlib; pathlib.Path(".repo/local_manifests/x9.xml").write_text("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest>\n  <project path=\"device/allwinner/eros-p1\" name=\"karthick111/android_device_allwinner_eros-p1\" remote=\"github\" revision=\"lineage-17.1\" />\n  <project path=\"vendor/allwinner/eros-p1\" name=\"karthick111/android_vendor_allwinner_eros-p1\" remote=\"github\" revision=\"lineage-17.1\" />\n</manifest>\n")'
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          branch = os.environ["X9_BRANCH"]
+          assert branch in ("lineage-17.1", "staging/lineage-17.1")
+          manifest = ET.Element("manifest")
+          projects = {"device/allwinner/eros-p1": "android_device_allwinner_eros-p1",
+                      "vendor/allwinner/eros-p1": "android_vendor_allwinner_eros-p1"}
+          if branch.startswith("staging/"):
+              projects["kernel/allwinner/4.9"] = "android_kernel_allwinner_4.9"
+          for path, repo in projects.items():
+              ET.SubElement(manifest, "project", path=path, name="karthick111/"+repo,
+                            remote="github", revision=branch)
+          ET.ElementTree(manifest).write(".repo/local_manifests/x9.xml")
+          PY
           repo sync -c -j4 --no-tags --no-clone-bundle --retry-fetches=3
+          projects=(device/allwinner/eros-p1 vendor/allwinner/eros-p1)
+          if [[ "$X9_BRANCH" == staging/* ]]; then
+            projects+=(kernel/allwinner/4.9)
+            test -s kernel/allwinner/4.9/arch/arm64/configs/x9_defconfig
+            test -s device/allwinner/eros-p1/wifi/wifi.cpp
+            test -s vendor/allwinner/eros-p1/proprietary/vendor/lib/libwifi-hal-skw.so
+          fi
+          for path in "${projects[@]}"; do
+            echo "$path $X9_BRANCH $(git -C "$path" rev-parse HEAD)"
+          done | tee "$OUTBOX/sources.txt"
           git lfs install
           git -C external/chromium-webview/prebuilt/arm lfs pull
           df -h .
@@ -91,9 +124,19 @@ jobs:
           else
             export USE_CCACHE=0
           fi
-          source build/envsetup.sh
-          lunch lineage_eros_p1-userdebug
           timeout -k 10 5h bash -c 'source build/envsetup.sh && lunch lineage_eros_p1-userdebug && mka bacon -j4' 2>&1 | tee "$OUTBOX/build.log"
+          out=out/target/product/eros-p1
+          test -s "$out/boot.img"
+          compgen -G "$out/lineage-17.1-*.zip" >/dev/null
+          if [[ "$X9_BRANCH" == staging/* ]]; then
+            test -s "$out/vendor/lib/libwifi-hal.so"
+            test -s "$out/vendor/lib/libwifi-hal-skw.so"
+            cfg="$out/obj/KERNEL_OBJ/.config"
+            for key in SKW_SDIOHAL WLAN_VENDOR_SEEKWAVE MALI_MIDGARD USB_VIDEO_CLASS; do
+              grep -qx "CONFIG_${key}=y" "$cfg"
+            done
+            cp "$cfg" "$OUTBOX/kernel.config"
+          fi
       - name: Save ccache to Google Drive
         if: always() && env.RCLONE_CONF_B64 != ''
         env:
