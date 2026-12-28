@@ -1,5 +1,9 @@
 # X9 kernel packages
 
+Both workflows use this repository's `kernel/build-x9.sh`. For built-in drivers,
+select `staging/lineage-17.1` in the raw kernel workflow. The TWRP pair
+installer requires eight separate modules from a modular kernel build.
+
 Run the **X9 kernel 4.9.170 and TWRP flashable pair** workflow on `twrp-11`. Select the baseline that matches the installed boot image and vendor modules.
 
 | Profile | Installed system |

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       kernel_branch:
-        description: Kernel branch to build
+        description: Kernel branch (staging/lineage-17.1 for built-in drivers)
         required: true
         default: clean/lineage-17.1
 
@@ -23,7 +23,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential curl flex gperf libelf-dev libncurses-dev libssl-dev lzop python3 rsync xz-utils zlib1g-dev git kmod zip
       - name: Build X9 kernel and modules
-        run: KERNEL_BRANCH="${{ inputs.kernel_branch }}" JOBS="$(nproc)" bash kernel/build.sh --raw
+        env:
+          KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+        run: JOBS="$(nproc)" bash kernel/build.sh --raw
       - name: Upload kernel artifact
         if: always()
         uses: actions/upload-artifact@v4

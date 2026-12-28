@@ -19,9 +19,13 @@ KERNEL_REPO=${KERNEL_REPO:-https://github.com/karthick111/android_kernel_allwinn
 KERNEL_BRANCH=${KERNEL_BRANCH:-lineage-17.1}
 git clone --depth=1 --branch "$KERNEL_BRANCH" "$KERNEL_REPO" "$RUNNER_TEMP/kernel"
 cd "$RUNNER_TEMP/kernel"
+if [[ ${1:-} != --raw ]] && grep -qx CONFIG_SKW_SDIOHAL=y arch/arm64/configs/x9_defconfig; then
+  echo "The TWRP pair requires separate vendor modules. Use the raw workflow for built-in drivers." >&2
+  exit 1
+fi
 echo "$KERNEL_REPO $KERNEL_BRANCH $(git rev-parse HEAD)" | tee "$OUTBOX/sources.txt"
 export CROSS_COMPILE="$RUNNER_TEMP/tc/gcc-linaro-5.3.1-2016.05-x86_64_aarch64-linux-gnu/bin/aarch64-linux-gnu-"
-X9_OUT="$OUTBOX" bash scripts/build-x9.sh
+X9_OUT="$OUTBOX" bash "$KIT/build-x9.sh" "$PWD"
 git diff --exit-code HEAD --
 find "$OUTBOX/modules" -type f -name '*.ko' | sort | while read -r ko; do
   vm="$(modinfo -F vermagic "$ko" 2>/dev/null || echo 'unknown')"

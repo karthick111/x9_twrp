@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       kernel_branch:
-        description: Kernel branch to build
+        description: Kernel branch with separate vendor modules (clean/lineage-17.1)
         required: true
         default: clean/lineage-17.1
 
