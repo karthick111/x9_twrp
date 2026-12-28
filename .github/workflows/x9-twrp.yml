@@ -1,6 +1,12 @@
 name: X9 TWRP experimental build
 on:
   workflow_dispatch:
+    inputs:
+      ssh_debug:
+        description: "Open an SSH shell before building (requires a key on your GitHub account)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -53,6 +59,13 @@ jobs:
           fi
           repo manifest -r -o "$OUTBOX/sources.xml"
           df -h .
+      - name: Pause for SSH inspection before build
+        if: ${{ inputs.ssh_debug == true }}
+        uses: owenthereal/action-upterm@111c75f07dee6470e7ff7eb108db0d317ac9a3f8 # v2
+        with:
+          limit-access-to-actor: true
+          full-access: true
+          wait-timeout-minutes: 30
       - name: Build standalone recovery
         run: |
           set -eo pipefail
@@ -62,10 +75,22 @@ jobs:
           source build/envsetup.sh
           lunch twrp_x9-eng
           m -j2 recoveryimage 2>&1 | tee "$OUTBOX/build.log"
+      - name: Open SSH shell after build failure
+        if: ${{ failure() }}
+        uses: owenthereal/action-upterm@111c75f07dee6470e7ff7eb108db0d317ac9a3f8 # v2
+        with:
+          limit-access-to-actor: true
+          full-access: true
+          wait-timeout-minutes: 60
       - name: Check X9 image layout and stage artifact
+        if: ${{ always() }}
         run: |
           set -eo pipefail
           image="$TREE/out/target/product/eros-p1/recovery.img"
+          if [[ ! -f "$image" ]]; then
+            echo "No recovery image found; use the SSH shell to fix or resume the build."
+            exit 1
+          fi
           python3 twrp/x9_image.py --candidate "$image" | tee "$OUTBOX/checks.txt"
           python3 device/allwinner/eros-p1/tools/check_ir.py "$image" | tee -a "$OUTBOX/checks.txt"
           cp "$image" "$OUTBOX/X9-TWRP-EXPERIMENTAL.img"
