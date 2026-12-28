@@ -130,6 +130,11 @@ jobs:
           compgen -G "$out/lineage-17.1-*.zip" >/dev/null
           if [[ "$X9_BRANCH" == staging/* ]]; then
             test -s "$out/vendor/lib/libwifi-hal.so"
+            grep -aFq 'libwifi-hal-skw.so' "$out/vendor/lib/libwifi-hal.so" &&
+              grep -aFq 'X9Wifi' "$out/vendor/lib/libwifi-hal.so" || {
+                echo "::error::Another Wi-Fi HAL replaced the X9 SeekWave wrapper"
+                exit 1
+              }
             test -s "$out/vendor/lib/libwifi-hal-skw.so"
             cfg="$out/obj/KERNEL_OBJ/.config"
             for key in SKW_SDIOHAL WLAN_VENDOR_SEEKWAVE MALI_MIDGARD USB_VIDEO_CLASS; do
