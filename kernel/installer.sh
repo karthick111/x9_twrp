@@ -9,10 +9,11 @@ TEST=@TEST@
 REC=@REC@
 PROP=@PROP@
 MODS="@MODS@"
-VSIZE=281473024
+VSIZE=@VSIZE@
 BSIZE=33554432
 STORE=/data/x9-k49-v2-@ID@
 KNOWN=/data/x9-k49-known
+[ "@PROFILE@" != rom-zip ] || KNOWN=$KNOWN-@BASE@
 PREV=
 ORIG=$STORE/original
 BUSY=$STORE/writing
@@ -51,7 +52,7 @@ legacy_set() {
 select_previous() {
     [ "$1" != "$BASE" ] || return 0
     PREV=$RAM/previous
-    if legacy_set "$1" > "$RAM/digests"; then
+    if [ "@PROFILE@" = eng ] && legacy_set "$1" > "$RAM/digests"; then
         awk -v names="boot.img $MODS" '{split(names,n); for(i=1;i<=NF;i++) print $i,n[i]}' "$RAM/digests" > "$PREV" || return 1
     else
         [ -f "$KNOWN/$1" ] && [ ! -L "$KNOWN/$1" ] &&
@@ -224,7 +225,7 @@ prepare_vendor() {
         matches "$ORIG/vendor.img" "$BEFORE" && matches "$ORIG/boot.img" "$BASE" && modules_ok "$ORIG/modules" base || fail "Snapshot readback"
     fi
 }
-say "X9 / 4.9.170 / $MODE / @ID@"
+say "X9 / 4.9.170 / @VARIANT@ / $MODE / @ID@"
 [ "$(getprop ro.build.product)" = eros-p1 ] && [ -f /system/etc/twrp.fstab ] ||
     fail "Requires X9 TWRP"
 for tool in awk blockdev cat chcon chmod chown cp dd df e2fsck getprop grep losetup mkdir mktemp mount mv readlink rm sha256sum stat sync umount unzip; do

@@ -35,7 +35,7 @@ if [[ ${1:-} == --raw ]]; then exit 0; fi
 python3 "$KIT/package.py" "$RUNNER_TEMP/x9-kernel.zip"
 (
   cd "$RUNNER_TEMP/twrp"
-  cp "$OUTBOX/sources.txt" .
+  cat "$OUTBOX/sources.txt" >> sources.txt
   sha256sum X9-*.zip sources.txt > SHA256SUMS
   sha256sum -c SHA256SUMS
 )

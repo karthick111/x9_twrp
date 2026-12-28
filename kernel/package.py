@@ -1,12 +1,12 @@
-"""Package an X9 kernel build for the verified 52152996086 installation."""
+"""Package an X9 kernel build for a verified X9 boot and vendor profile."""
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+from baseline import MODULES as mods, digest
+import json
 import hashlib, struct, sys, subprocess, tempfile, re
 
 kit = Path(__file__).resolve().parent
 artifact = Path(sys.argv[1]).resolve()
-names = 'mali_kbase skw_sdio skw videobuf2-core videobuf2-memops videobuf2-vmalloc videobuf2-v4l2 uvcvideo'.split()
-mods = [name+'.ko' for name in names]
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
@@ -15,7 +15,8 @@ def sha(b):
 def avb(*args):
     subprocess.run([sys.executable, str(kit/'avbtool.py'), *args], check=True)
 baseline = kit/'baseline.dat'
-require(sha(baseline.read_bytes())=='f10b56902ab7ce45345c5eea0388b821e56532f06fda7948d916cfd417861442','baseline archive')
+info = json.loads((kit/'baseline.json').read_text())
+require(digest(baseline) == info['archive_sha256'], 'baseline archive')
 with ZipFile(baseline) as z:
     base = {n:z.read('payload/'+n) for n in ['boot.img']+mods}
 with ZipFile(artifact) as z:
@@ -30,6 +31,14 @@ with ZipFile(artifact) as z:
         require(b.startswith(b'\x7fELF\x02\x01') and b[18:20]==b'\xb7\x00' and
                 b'vermagic=4.9.170 SMP preempt mod_unload modversions aarch64' in b,n)
 boot = base['boot.img']
+require(len(boot) == 33554432 and boot[:8] == b'ANDROID!' and
+        struct.unpack_from('<II', boot, 36) == (2048, 2) and
+        struct.unpack_from('<I', boot, 24)[0] == 0 and
+        struct.unpack_from('<IQI', boot, 1632) == (0, 0, 1660), 'X9 boot v2 layout')
+cmd = boot[64:576].split(b'\0')[0].split()
+require(b'androidboot.hardware=sun50iw9p1' in cmd and
+        [x for x in cmd if x.startswith(b'buildvariant=')][-1:] ==
+        [('buildvariant=' + info['variant']).encode()], 'X9 build variant')
 header = bytearray(boot[:2048])
 offset = 2048
 def section(size):
@@ -40,7 +49,7 @@ def section(size):
 section(struct.unpack_from('<I',boot,8)[0])
 ram = section(struct.unpack_from('<I',boot,16)[0])
 dtb = section(struct.unpack_from('<I',boot,1648)[0])
-require(len(ram)==763179 and len(dtb)==121335 and dtb[:4]==bytes.fromhex('d00dfeed'),'X9 boot layout')
+require(0 < len(ram) == struct.unpack_from('<I',boot,16)[0] and len(dtb) == struct.unpack_from('<I',boot,1648)[0] and dtb[:4]==bytes.fromhex('d00dfeed'),'X9 boot layout')
 struct.pack_into('<I',header,8,len(kernel))
 ident = hashlib.sha1()
 for b in (kernel,ram,b'',b'',b'',dtb):
@@ -55,13 +64,21 @@ with tempfile.TemporaryDirectory() as tmp:
     avb('verify_image','--image',str(img))
     test['boot.img'] = img.read_bytes()
 require(len(test['boot.img'])==len(boot),'boot size')
-tag = sha(b'x9-v2\0' + b''.join(test[n] for n in ['boot.img']+mods))[:16]
+# Separate recovery snapshots when two ROMs produce the same test image.
+identity = bytes.fromhex(info['source_sha256']) if info['profile'] == 'rom-zip' else b''
+tag = sha(identity + b'x9-v2\0' + b''.join(test[n] for n in ['boot.img']+mods))[:16]
 sums = '\n'.join(f'        {k}/{n}) echo {sha(d[n])} ;;' for k,d in [('test',test),('base',base)] for n in mods)
 values = dict(ID=tag,BASE=sha(boot),TEST=sha(test['boot.img']),MODS=' '.join(mods),SUMS=sums,
     REC='bed5faa9d1cbae8cd2c8224a19e5327799a6c2406572053ad355c87d9d179d42',
-    PROP='b87073ee34182b61bc0af0ab62bb285594accdf8043dd282ad6d2b457ade8384')
+    PROP=info['vendor_sha256'], VSIZE=str(info['vendor_size']),
+    PROFILE=info['profile'], VARIANT=info['variant'])
 out = artifact.parent/'twrp'
 out.mkdir(exist_ok=True)
+with (out/'sources.txt').open('w') as f:
+    f.write('X9 baseline: ' + info['profile'] + ' (' + info['variant'] + ')\n')
+    f.write('Source SHA-256: ' + info['source_sha256'] + '\n')
+    f.write('Boot SHA-256: ' + sha(boot) + '\n')
+    f.write('SELinux boot argument: ' + next((x.decode() for x in cmd if x.startswith(b'androidboot.selinux=')), 'ROM default') + '\n')
 for mode,data in [('rollback',base),('test',test)]:
     values['MODE']=mode
     script = re.sub('@([A-Z]+)@',lambda m:values[m[1]],(kit/'installer.sh').read_text()).encode()
