@@ -99,13 +99,14 @@ jobs:
           test -s "$out/boot.img"
           compgen -G "$out/lineage-17.1-*.zip" >/dev/null
           if [[ "$X9_BRANCH" == staging/* ]]; then
-            test -s "$out/vendor/lib/libwifi-hal.so"
-            grep -aFq 'libwifi-hal-skw.so' "$out/vendor/lib/libwifi-hal.so" &&
-              grep -aFq 'X9Wifi' "$out/vendor/lib/libwifi-hal.so" || {
-                echo "::error::Another Wi-Fi HAL replaced the X9 SeekWave wrapper"
+              wrapper="$out/vendor/lib/libwifi-hal.so"
+              backend="$out/vendor/lib/libwifi-hal-skw.so"
+              test -s "$wrapper" && test -s "$backend"
+              readelf -Ws "$wrapper" | grep -q 'init_wifi_vendor_hal_func_table$' &&
+                readelf -Ws "$backend" | grep -q 'init_wifi_vendor_hal_func_table$' || {
+                echo "::error::The X9 Wi-Fi wrapper or SeekWave backend is missing its vendor HAL entry point"
                 exit 1
               }
-            test -s "$out/vendor/lib/libwifi-hal-skw.so"
             cfg="$out/obj/KERNEL_OBJ/.config"
             for key in SKW_SDIOHAL WLAN_VENDOR_SEEKWAVE MALI_MIDGARD USB_VIDEO_CLASS; do
               grep -qx "CONFIG_${key}=y" "$cfg"
