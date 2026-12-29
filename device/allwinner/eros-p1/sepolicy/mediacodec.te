@@ -1,0 +1,2 @@
+allow mediacodec video_device:chr_file rw_file_perms;
+allow mediacodec sunxi_soc_info_device:chr_file r_file_perms;

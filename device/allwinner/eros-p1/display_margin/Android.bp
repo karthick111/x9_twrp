@@ -1,0 +1,9 @@
+cc_binary {
+    name: "x9_display_margin",
+    vendor: true,
+    srcs: ["x9_display_margin.cpp"],
+    shared_libs: [
+        "libcutils",
+    ],
+    cflags: ["-Wall", "-Werror"],
+}

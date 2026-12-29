@@ -1,0 +1,8 @@
+allow hal_graphics_composer_default self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;
+allow hal_graphics_composer_default graphics_device:chr_file rw_file_perms;
+set_prop(hal_graphics_composer_default, vendor_display_prop)
+allow hal_graphics_composer_default vndbinder_device:chr_file { ioctl open read write };
+allow hal_graphics_composer_default sunxi_soc_info_device:chr_file { getattr open read };
+allow hal_graphics_composer_default { sysfs_extcon sysfs_switch }:dir search;
+allow hal_graphics_composer_default sysfs_x9_hdmi_state:file { getattr open read };
+allow hal_graphics_composer_default sysfs_x9_enhance:file { getattr open read write };

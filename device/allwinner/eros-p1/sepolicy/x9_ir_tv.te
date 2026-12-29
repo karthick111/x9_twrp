@@ -1,0 +1,8 @@
+type x9_ir_tv, domain;
+type x9_ir_tv_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(x9_ir_tv)
+
+allow x9_ir_tv input_device:dir r_dir_perms;
+allow x9_ir_tv input_device:chr_file r_file_perms;
+allow x9_ir_tv uhid_device:chr_file rw_file_perms;

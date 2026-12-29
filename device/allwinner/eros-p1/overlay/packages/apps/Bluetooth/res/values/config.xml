@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- X9 TV box has no telephony/IBluetoothHeadsetPhone service -->
+    <bool name="profile_supported_hs_hfp">false</bool>
+</resources>

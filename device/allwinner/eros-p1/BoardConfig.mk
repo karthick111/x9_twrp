@@ -31,18 +31,23 @@ TARGET_NO_BOOTLOADER := true
 TARGET_NO_RADIOIMAGE := true
 
 # Bootloader / Kernel Config
-BOARD_KERNEL_CMDLINE := earlyprintk=sunxi-uart,0x05000000 initcall_debug=0 console=ttyS0,115200 loglevel=4 root=/dev/mmcblk0p4 rootwait init=/init cma=64M androidboot.hardware=sun50iw9p1 androidboot.dtbo_idx=0,1,2 firmware_class.path=/vendor/etc/firmware androidboot.selinux=permissive buildvariant=userdebug
+BOARD_KERNEL_CMDLINE := androidboot.hardware=sun50iw9p1 selinux=1 androidboot.dtbo_idx=0,1,2 firmware_class.path=/vendor/etc/firmware buildvariant=userdebug
 BOARD_KERNEL_BASE := 0x40000000
 BOARD_KERNEL_PAGESIZE := 2048
 BOARD_BOOT_HEADER_VERSION := 2
 BOARD_KERNEL_OFFSET := 0x00080000
 BOARD_RAMDISK_OFFSET := 0x03000000
 BOARD_TAGS_OFFSET := 0x00000100
+BOARD_MKBOOTIMG_ARGS := --header_version 2 --kernel_offset 0x00080000 --ramdisk_offset 0x03000000 --second_offset 0x00f00000 --tags_offset 0x00000100 --dtb_offset 0x04000000
 
-# Prebuilt Kernel / DTB
-TARGET_PREBUILT_KERNEL := kernel/allwinner/sun50iw9p1/Image
+# Build the ARM64 kernel and retain the tested X9 board DTB.
+TARGET_KERNEL_ARCH := arm64
+TARGET_KERNEL_SOURCE := kernel/allwinner/4.9
+TARGET_KERNEL_CONFIG := x9_defconfig
+BOARD_KERNEL_IMAGE_NAME := Image
 BOARD_PREBUILT_DTBIMAGE_DIR := $(DEVICE_PATH)/dtb
-BOARD_INCLUDE_DTB_IN_BOOTIMG := false
+BOARD_INCLUDE_DTB_IN_BOOTIMG := true
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/etc/fstab.sun50iw9p1
 
 # Dynamic Partitions (Android 10 Super)
 BOARD_SUPER_PARTITION_SIZE := 2684354560
@@ -58,7 +63,10 @@ BOARD_CACHEIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_PRODUCTIMAGE_FILE_SYSTEM_TYPE := ext4
+TARGET_COPY_OUT_VENDOR := vendor
+TARGET_COPY_OUT_PRODUCT := product
 BOARD_USES_METADATA_PARTITION := true
+BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := f2fs
 TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
 BOARD_FLASH_BLOCK_SIZE := 131072
@@ -67,28 +75,21 @@ BOARD_FLASH_BLOCK_SIZE := 131072
 BOARD_AVB_ENABLE := true
 BOARD_AVB_MAKE_VBMETA_IMAGE_ARGS += --flags 3
 
-# File systems
-TARGET_FS_CONFIG_GEN := $(DEVICE_PATH)/config.fs
-
 # Graphics & Display
 USE_OPENGL_RENDERER := true
 BOARD_USES_ARM_MALI := true
 TARGET_USES_HWC2 := true
 
 # Wi-Fi
-BOARD_WLAN_DEVICE := skw
 WPA_SUPPLICANT_VERSION := VER_0_8_X
 BOARD_WPA_SUPPLICANT_DRIVER := NL80211
-BOARD_WPA_SUPPLICANT_PRIVATE_LIB := lib_driver_cmd_$(BOARD_WLAN_DEVICE)
 BOARD_HOSTAPD_DRIVER := NL80211
-BOARD_HOSTAPD_PRIVATE_LIB := lib_driver_cmd_$(BOARD_WLAN_DEVICE)
 WIFI_DRIVER_FW_PATH_STA := "/vendor/etc/firmware"
 WIFI_DRIVER_FW_PATH_AP := "/vendor/etc/firmware"
 
 # Bluetooth
 BOARD_HAVE_BLUETOOTH := true
 BOARD_HAVE_BLUETOOTH_BCM := true
-BOARD_CUSTOM_BT_CONFIG := $(DEVICE_PATH)/configs/bt_vendor.conf
 
 # Audio
 USE_XML_AUDIO_POLICY_CONF := 1
@@ -96,5 +97,13 @@ USE_XML_AUDIO_POLICY_CONF := 1
 # SELinux
 BOARD_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy
 
+# Reserve space in dynamic partitions for GApps (e.g. OpenGApps tvstock)
+BOARD_SYSTEMIMAGE_PARTITION_RESERVED_SIZE := 536870912
+BOARD_PRODUCTIMAGE_PARTITION_RESERVED_SIZE := 268435456
+
 # Inherit proprietary blobs definitions
 -include vendor/allwinner/eros-p1/BoardConfigVendor.mk
+
+# Allow prebuilt vendor blobs in PRODUCT_COPY_FILES
+BUILD_BROKEN_DUP_RULES := true
+BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true

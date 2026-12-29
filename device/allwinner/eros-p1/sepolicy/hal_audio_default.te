@@ -1,0 +1,3 @@
+# The Allwinner primary HAL enumerates ALSA cards through their sysfs IDs.
+allow hal_audio_default sysfs_x9_sound_id:file r_file_perms;
+set_prop(hal_audio_default, vendor_x9_audio_prop)

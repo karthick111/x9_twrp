@@ -37,5 +37,12 @@
 /dev/input/*                0660    system      input
 /dev/hidraw*				0777    root        root
 
+# SeekWave Bluetooth nodes
+/dev/BTCMD                  0660    bluetooth   bluetooth
+/dev/BTDATA                 0660    bluetooth   bluetooth
+/dev/BTAUDIO                0660    bluetooth   bluetooth
+/dev/BTBOOT                 0660    bluetooth   bluetooth
+/dev/BTISOC                 0660    bluetooth   bluetooth
+
 # sysfs properties
 /sys/devices/virtual/input/input*   delay          0660  root   input

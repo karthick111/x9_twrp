@@ -27,6 +27,4 @@
     <bool name="config_voice_capable">false</bool>
     <bool name="config_sms_capable">false</bool>
 
-    <!-- Default network sleep policy (always on) -->
-    <integer name="config_wifi_sleep_policy">2</integer>
 </resources>

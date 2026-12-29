@@ -1,0 +1,7 @@
+android_app {
+    name: "X9Display",
+    srcs: ["src/**/*.java"],
+    sdk_version: "current",
+    privileged: true,
+    optimize: { enabled: false },
+}

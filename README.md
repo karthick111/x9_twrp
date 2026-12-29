@@ -4,6 +4,28 @@ This tree contains the complete device, vendor, and kernel definitions for build
 
 ---
 
+## Status
+
+LineageOS 17.1 boots on the X9. The `staging/lineage-17.1` branches of the
+device, vendor and kernel repositories are the ones that build and boot; the
+device tree here is kept in sync with that branch.
+
+The booting configuration includes:
+
+- ARM64 kernel built from source (`kernel/allwinner/4.9`, `x9_defconfig`) with
+  the tested X9 board DTB appended to the boot image
+- Dynamic partitions (`system`/`vendor`/`product`) with the stock AVB flags
+- Vendor HALs for audio, Bluetooth, camera, configstore, DRM/CAS, health, light,
+  memtrack, power and USB, plus the SeekWave Wi-Fi HAL
+- Device SELinux policy under `device/allwinner/eros-p1/sepolicy`
+- IR remote keylayouts and the `x9_ir_tv` bridge, `x9_display_margin` and the
+  `X9Display` settings app
+
+`X9Audio` (an audio-boost app) is staged in `x9-images/stage-device` but is not
+part of the booting tree yet.
+
+---
+
 ## Directory Structure
 
 ```
@@ -15,9 +37,16 @@ lineage_build_tree/
 │   ├── lineage_eros_p1.mk          # LineageOS product definition
 │   ├── configs/                    # Audio policy, media codecs, media profiles
 │   ├── dtb/                        # Flattened Device Tree Blob (fdt.dtb)
+│   ├── display_margin/             # Display size/overscan HAL
+│   ├── ir_bridge/                  # IR remote to Android TV key bridge
 │   ├── keylayout/                  # IR Remote controller mappings
 │   ├── overlay/                    # Android framework TV overlays
-│   └── rootdir/etc/                # fstab.sun50iw9p1 and init rc hardware services
+│   ├── rootdir/etc/                # fstab.sun50iw9p1 and init rc hardware services
+│   ├── sepolicy/                   # Device SELinux policy and file contexts
+│   ├── wifi/                       # Wi-Fi HAL wrapper (libwifi-hal-x9)
+│   ├── X9Display/                  # Display settings app
+│   ├── extract-files.sh            # Pull proprietary blobs from a device
+│   └── proprietary-files.txt       # Blob list used by extract-files.sh
 │
 ├── vendor/allwinner/eros-p1/
 │   ├── Android.mk
@@ -25,8 +54,9 @@ lineage_build_tree/
 │   ├── eros_p1-vendor.mk           # Copies proprietary vendor files into target
 │   └── proprietary/vendor/         # Complete 275MB vendor binaries, HALs, FW, and .ko drivers
 │
+├── kernel/allwinner/4.9/           # Kernel source (staging branch, x9_defconfig)
 ├── kernel/allwinner/sun50iw9p1/
-│   ├── Image                       # Prebuilt 4.9.170 64-bit kernel
+│   ├── Image                       # Prebuilt 4.9.170 64-bit kernel (fallback)
 │   └── kernel_config               # Full Linux kernel .config
 │
 ├── manifests/

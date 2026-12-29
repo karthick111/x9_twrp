@@ -14,15 +14,14 @@
 # limitations under the License.
 #
 
-# Inherit from those products. Most specific first.
-$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
-$(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
-
 # Inherit from eros-p1 device
 $(call inherit-product, device/allwinner/eros-p1/device.mk)
 
 # Inherit some common Lineage stuff.
 $(call inherit-product, vendor/lineage/config/common_full_tv.mk)
+
+PRODUCT_USE_DYNAMIC_PARTITIONS := true
+PRODUCT_CHARACTERISTICS := tv
 
 PRODUCT_NAME := lineage_eros_p1
 PRODUCT_DEVICE := eros-p1

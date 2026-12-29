@@ -1,0 +1,2 @@
+allow hal_bluetooth_default hci_attach_dev:chr_file rw_file_perms;
+get_prop(hal_bluetooth_default, overlay_prop)

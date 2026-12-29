@@ -1,0 +1,34 @@
+# Persistent data block used by system_server
+/dev/block/by-name/frp                                 u:object_r:frp_block_device:s0
+
+# OP-TEE
+/vendor/bin/hw/tee_supplicant                          u:object_r:tee_exec:s0
+/dev/tee(priv)?[0-9]+                                 u:object_r:tee_device:s0
+/data/vendor/tee(/.*)?                                u:object_r:tee_data_file:s0
+
+# Graphics & Video
+/dev/mali0                                              u:object_r:gpu_device:s0
+/dev/cedar_dev                                          u:object_r:video_device:s0
+/dev/disp                                               u:object_r:graphics_device:s0
+/dev/g2d                                                u:object_r:graphics_device:s0
+/vendor/lib(64)?/hw/gralloc\.cupid\.so                  u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/hw/android\.hardware\.graphics\.mapper@.*\.so  u:object_r:same_process_hal_file:s0
+/vendor/lib(64)?/egl/.*\.so                             u:object_r:same_process_hal_file:s0
+
+# SeekWave Bluetooth
+/dev/BTCMD              u:object_r:hci_attach_dev:s0
+/dev/BTDATA             u:object_r:hci_attach_dev:s0
+/dev/BTAUDIO            u:object_r:hci_attach_dev:s0
+/dev/BTBOOT             u:object_r:hci_attach_dev:s0
+/dev/BTISOC             u:object_r:hci_attach_dev:s0
+
+# X9 IR Remote Bridge
+/vendor/bin/x9_ir_tv    u:object_r:x9_ir_tv_exec:s0
+
+# HDMI-CEC & SoC Info
+/dev/cec                u:object_r:cec_device:s0
+/dev/sunxi_soc_info     u:object_r:sunxi_soc_info_device:s0
+
+# DRM 1.2 lazy services
+/vendor/bin/hw/android\.hardware\.drm@1\.2-service-lazy\.clearkey    u:object_r:hal_drm_default_exec:s0
+/vendor/bin/hw/android\.hardware\.drm@1\.2-service-lazy\.widevine    u:object_r:hal_drm_default_exec:s0

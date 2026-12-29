@@ -35,6 +35,8 @@ on boot
 
     chown system system /sys/class/gpio_sw/normal_led/light
     chmod 0666 /sys/class/gpio_sw/normal_led/light
+    chown system system /sys/class/gpio_sw/network_led/light
+    chmod 0666 /sys/class/gpio_sw/network_led/light
     chown system system /sys/class/gpio_sw/standby_led/light
     chmod 0666 /sys/class/gpio_sw/standby_led/light
 
@@ -54,17 +56,12 @@ service hdcptool /vendor/bin/hdcptool.sh
     disabled
     oneshot
 
-on late-fs
-### csi module
-    insmod /vendor/modules/videobuf2-core.ko
-    insmod /vendor/modules/videobuf2-memops.ko
-    insmod /vendor/modules/videobuf2-vmalloc.ko
-    insmod /vendor/modules/videobuf2-dma-contig.ko
-    insmod /vendor/modules/videobuf2-v4l2.ko
-    insmod /vendor/modules/vin_io.ko
-    insmod /vendor/modules/vin_v4l2.ko
-    insmod /vendor/modules/uvcvideo.ko
+service x9_ir_tv /vendor/bin/x9_ir_tv
+    class main
+    user root
+    group input uhid
 
+on late-fs
     write /sys/devices/platform/soc/sdc2/mmc_host/mmc0/mmc0:0001/block/mmcblk0/queue/iostats 0
     write /sys/devices/platform/soc/sdc2/mmc_host/mmc0/mmc0:0001/block/mmcblk0/queue/nr_requests 256
     write /sys/devices/platform/soc/sdc2/mmc_host/mmc0/mmc0:0001/block/mmcblk0/queue/read_ahead_kb 1024
@@ -75,5 +72,28 @@ on property:sys.boot_completed=1
     write /sys/devices/platform/soc/sdc2/mmc_host/mmc0/mmc0:0001/block/mmcblk0/queue/read_ahead_kb 128
     write /sys/class/thermal/thermal_zone0/policy power_allocator
     setprop sys.drop_cache 1
+
+on boot
+    chmod 0660 ${persist.vendor.bluetooth_port}
+    chown bluetooth net_bt_admin ${persist.vendor.bluetooth_port}
+    chmod 0660 /sys/class/rfkill/rfkill0/state
+    chmod 0660 /sys/class/rfkill/rfkill0/type
+    chown bluetooth net_bt_admin /sys/class/rfkill/rfkill0/state
+    chown bluetooth net_bt_admin /sys/class/rfkill/rfkill0/type
+    chown bluetooth net_bt_admin ${ro.bt.bdaddr_path}
+
+on property:persist.vendor.overlay.bluetooth_vendor=seekwave
+    setprop vendor.init.lpm.load 1
+
+on property:vendor.driver.lpm.load=1
+    setprop vendor.init.lpm.load 1
+
+on property:vendor.init.lpm.load=1
+    chmod 0660 /proc/bluetooth/sleep/lpm
+    chmod 0660 /proc/bluetooth/sleep/btwrite
+    chmod 0660 /proc/bluetooth/sleep/btwake
+    chown bluetooth net_bt_admin /proc/bluetooth/sleep/lpm
+    chown bluetooth net_bt_admin /proc/bluetooth/sleep/btwrite
+    chown bluetooth net_bt_admin /proc/bluetooth/sleep/btwake
 #    start hdcptool
 #    write /sys/class/hdmi/hdmi/attr/hdcp_enable 1

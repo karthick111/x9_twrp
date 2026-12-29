@@ -40,10 +40,6 @@ on fs
 on post-fs
     write /proc/bootevent "INIT:post-fs"
 
-on late-fs
-    # gpu
-    insmod /vendor/modules/mali_kbase.ko
-
 on post-fs-data
     write /proc/bootevent "INIT:post-fs-data"
     # Set indication (checked by vold) that we have finished this action

@@ -1,0 +1,6 @@
+cc_binary {
+    name: "x9_ir_tv",
+    vendor: true,
+    srcs: ["x9_ir_tv.c"],
+    cflags: ["-Wall", "-Werror"],
+}
