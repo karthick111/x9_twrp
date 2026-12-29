@@ -1,0 +1,64 @@
+name: X9 temporary SSH builder
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  builder:
+    runs-on: ubuntu-22.04
+    # GitHub-hosted jobs are capped at six hours.
+    timeout-minutes: 360
+    env:
+      TREE: ${{ github.workspace }}/android
+      OUTBOX: ${{ github.workspace }}/result
+      ALLOW_MISSING_DEPENDENCIES: "true"
+
+    steps:
+      - name: Checkout X9 build inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            twrp
+            kernel/allwinner/sun50iw9p1
+
+      - name: Prepare build environment
+        run: |
+          set -eo pipefail
+          mkdir -p "$TREE" "$OUTBOX"
+          sudo apt-get update
+          sudo apt-get install -y repo bc bison build-essential ccache curl flex git-lfs \
+            gperf libelf-dev liblz4-tool libncurses5 libssl-dev libxml2-utils \
+            lzop python3 python-is-python3 rsync unzip xsltproc zip zlib1g-dev
+          git config --global user.email x9-build@example.invalid
+          git config --global user.name X9-builder
+
+      - name: Sync minimal TeamWin Android 11 sources
+        run: |
+          set -eo pipefail
+          cd "$TREE"
+          repo init --depth=1 --no-clone-bundle \
+            -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git \
+            -b twrp-11
+          repo sync -c -j4 --no-tags --no-clone-bundle --retry-fetches=3
+          repo manifest -r -o "$OUTBOX/sources.xml"
+          df -h .
+
+      - name: SSH build session
+        uses: owenthereal/action-upterm@111c75f07dee6470e7ff7eb108db0d317ac9a3f8 # v2
+        with:
+          limit-access-to-actor: true
+          full-access: true
+          wait-timeout-minutes: 300
+
+      - name: Retain source manifest and session diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: x9-ssh-builder-${{ github.run_id }}
+          path: result/
+          if-no-files-found: warn
+          retention-days: 7
