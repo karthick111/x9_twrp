@@ -99,11 +99,16 @@ jobs:
           test -s "$out/boot.img"
           compgen -G "$out/lineage-17.1-*.zip" >/dev/null
           if [[ "$X9_BRANCH" == staging/* ]]; then
-              wrapper="$out/vendor/lib/libwifi-hal.so"
+              wrapper="$out/vendor/lib/libwifi-x9s.so"
               backend="$out/vendor/lib/libwifi-hal-skw.so"
+              service="$out/vendor/bin/hw/android.hardware.wifi@1.0-service-lazy"
+              readelf -d "$service" | grep -F '(NEEDED)' | grep -F '[libwifi-x9s.so]'
+              for chip in sv6160 sv6160lite sv6316; do
+                test -s "$out/vendor/etc/bluetooth/$chip.nvbin"
+              done
               test -s "$wrapper" && test -s "$backend"
-              readelf -Ws "$wrapper" | grep -q 'init_wifi_vendor_hal_func_table$' &&
-                readelf -Ws "$backend" | grep -q 'init_wifi_vendor_hal_func_table$' || {
+              readelf -Ws "$wrapper" | grep 'init_wifi_vendor_hal_func_table$' &&
+                readelf -Ws "$backend" | grep 'init_wifi_vendor_hal_func_table$' || {
                 echo "::error::The X9 Wi-Fi wrapper or SeekWave backend is missing its vendor HAL entry point"
                 exit 1
               }
