@@ -76,14 +76,42 @@ the board DTB in the boot image, and `manifests/x9.xml` now fetches that tree.
 The prebuilt `kernel/allwinner/sun50iw9p1/Image` is only a fallback and is no
 longer used by the build; do not let the two drift.
 
-## 5. What is still unverified here
+## 5. The Wi-Fi HAL the service links — fixed in the vendor tree
+
+`device/allwinner/eros-p1/wifi/Android.bp` builds `libwifi-hal-x9` with
+`stem: "libwifi-x9s"`, and the workflow asserts that the Wi-Fi HAL service has
+a `DT_NEEDED` entry for `libwifi-x9s.so`. The stock Allwinner service links
+`libwifi-hal.so` instead.
+
+`extract-files.sh` already handles this: its `blob_fixup` rewrites the soname
+inside the service with `sed`, which works because both names are 14 bytes. The
+checked-in blob had never been through that path — its hash was the unpatched
+`78e40495…` from the script.
+
+The blob is now patched in place, and its hash is the patched
+`61c6df565b4f…` the script expects, so the byte rewrite is identical to what a
+fresh extraction would produce:
+
+```console
+$ sha256sum proprietary/vendor/bin/hw/android.hardware.wifi@1.0-service-lazy
+61c6df565b4f2833bd690c3cfe5ca5e4d6a84543668a07d5f0159904f6daddd3
+```
+
+What is still worth knowing: the stock `libwifi-hal.so` is also copied to the
+image (the current `eros_p1-vendor.mk` no longer excludes it), so the vendor
+partition carries both the generic library and the X9 wrapper. That is harmless
+as long as nothing else pulls in `libwifi-hal.so` at runtime, but confirm with
+`readelf -d` on the booted `/vendor/bin/hw/android.hardware.wifi@1.0-service-lazy`
+and with `logcat | grep -i wifi` that the wrapper is the one being loaded.
+
+## 6. What is still unverified here
 
 - No build has been run from this exact tree after the sync (the booting build
   came from the staging copy under `x9-images/x9-policy-tip`).
 - SELinux enforcing has not been tested; see item 1.
 - Wi-Fi, Bluetooth, IR remote, HDMI CEC, audio routing and the GPU have not
   been exercised on this tree, only on the earlier builds recorded in
-  `x9-images/`.
+  `x9-images/`. Given item 5, Wi-Fi is the one to check first.
 
 Next CI run should capture `dmesg`, `logcat` and `getprop` so the next audit
 can compare runtime state instead of reading makefiles.
