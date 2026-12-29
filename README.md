@@ -81,21 +81,21 @@ mkdir -p ~/lineage-17.1 && cd ~/lineage-17.1
 repo init -u https://github.com/LineageOS/android.git -b lineage-17.1 --git-lfs
 ```
 
-### 3. Copy Local Manifest & Device Trees
-Copy this entire `lineage_build_tree/` into your Lineage source directory:
+### 3. Add the Local Manifest and Sync
+The local manifest pulls the X9 device tree, vendor blobs and kernel source
+from the staging branches:
 ```bash
-# Copy local manifest
 mkdir -p .repo/local_manifests
-cp /path/to/lineage_build_tree/manifests/x9.xml .repo/local_manifests/
+cp /path/to/x9_twrp/manifests/x9.xml .repo/local_manifests/
 
-# Sync source
-repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags
-
-# Copy device, vendor, and kernel trees
-cp -r /path/to/lineage_build_tree/device/allwinner/eros-p1 device/allwinner/
-cp -r /path/to/lineage_build_tree/vendor/allwinner/eros-p1 vendor/allwinner/
-cp -r /path/to/lineage_build_tree/kernel/allwinner/sun50iw9p1 kernel/allwinner/
+repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags --retry-fetches=3
 ```
+
+The three X9 trees come from `karthick111/android_device_allwinner_eros-p1`,
+`karthick111/android_vendor_allwinner_eros-p1` and
+`karthick111/android_kernel_allwinner_4.9`, all on `staging/lineage-17.1`.
+To build against local edits instead, change each `revision` to a local path
+in the manifest and keep the trees as uncommitted overlays.
 
 ### 4. Build
 ```bash
