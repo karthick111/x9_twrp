@@ -1,2 +1,5 @@
 type vendor_displayconfig_hwservice, hwservice_manager_type;
 allow priv_app vendor_displayconfig_hwservice:hwservice_manager find;
+
+# X9Display invokes the vendor HDMI configuration helper directly.
+allow priv_app vendor_dispconfig_exec:file { getattr open read map execute execute_no_trans };

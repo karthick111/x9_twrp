@@ -25,6 +25,9 @@
 # X9 IR Remote Bridge
 /vendor/bin/x9_ir_tv    u:object_r:x9_ir_tv_exec:s0
 
+# X9 HDMI display configuration helper
+/vendor/bin/dispconfig  u:object_r:vendor_dispconfig_exec:s0
+
 # HDMI-CEC & SoC Info
 /dev/cec                u:object_r:cec_device:s0
 /dev/sunxi_soc_info     u:object_r:sunxi_soc_info_device:s0
